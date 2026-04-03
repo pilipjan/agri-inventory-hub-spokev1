@@ -1,0 +1,339 @@
+[gd_scene load_steps=6 format=3 uid="uid://b2bx7oukr8bgu"]
+
+[ext_resource type="Script" uid="uid://d3gtankhrjt2k" path="res://scripts/Dashboard.gd" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_1"]
+bg_color = Color(0.1, 0.12, 0.15, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.13, 0.45, 0.25, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_2"]
+bg_color = Color(0.12, 0.16, 0.13, 0.95)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.6, 0.35, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_3"]
+bg_color = Color(0.13, 0.54, 0.28, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_4"]
+bg_color = Color(0.09, 0.44, 0.22, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_5"]
+bg_color = Color(0.18, 0.22, 0.28, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2, 0.6, 0.35, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="Dashboard" type="Control" unique_id=1497703082]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+branch_a_id = "f1e257d3-9a92-4feb-9563-5bed55972f2f"
+branch_b_id = "e01046af-d26b-46f0-bf5b-cc9f060b6a39"
+header_a_path = NodePath("HBoxContainer/PanelA/PanelABox/HeaderA")
+header_b_path = NodePath("HBoxContainer/PanelB/PanelBBox/HeaderB")
+total_a_path = NodePath("HBoxContainer/PanelA/PanelABox/TotalA")
+total_b_path = NodePath("HBoxContainer/PanelB/PanelBBox/TotalB")
+column_a_path = NodePath("HBoxContainer/PanelA/PanelABox/ColumnA")
+column_b_path = NodePath("HBoxContainer/PanelB/PanelBBox/ColumnB")
+log_list_path = NodePath("HBoxContainer/PanelLog/PanelLogBox/LogList")
+branch_from_path = NodePath("ModeTabs/Sale/Branch")
+branch_to_path = NodePath("ModeTabs/Transfer/ToBranch")
+product_path = NodePath("ModeTabs/Sale/Product")
+bag_product_path = NodePath("ModeTabs/Restock/BagProduct")
+kilo_product_path = NodePath("ModeTabs/Restock/KiloProduct")
+qty_path = NodePath("ModeTabs/Sale/Qty")
+btn_sale_path = NodePath("ModeTabs/Sale/BtnSale")
+btn_restock_path = NodePath("ModeTabs/Restock/BtnRestock")
+btn_transfer_path = NodePath("ModeTabs/Transfer/BtnTransfer")
+btn_convert_path = NodePath("ModeTabs/Restock/BtnConvert")
+refresh_timer_path = NodePath("AutoRefresh")
+toast_label_path = NodePath("Toast")
+toast_timer_path = NodePath("ToastTimer")
+
+[node name="Background" type="ColorRect" parent="." unique_id=1980000100]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06, 0.07, 0.09, 1)
+
+[node name="ModeTabs" type="TabContainer" parent="." unique_id=1980000003]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 10.0
+offset_right = 980.0
+offset_bottom = 90.0
+theme_override_constants/separation = 8
+
+[node name="Sale" type="HBoxContainer" parent="ModeTabs" unique_id=1980000030]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="BranchLabel" type="Label" parent="ModeTabs/Sale" unique_id=1980000031]
+text = "Branch"
+
+[node name="Branch" type="OptionButton" parent="ModeTabs/Sale" unique_id=1980000032]
+custom_minimum_size = Vector2(180, 0)
+
+[node name="ProductLabel" type="Label" parent="ModeTabs/Sale" unique_id=1980000033]
+text = "Product"
+
+[node name="Product" type="OptionButton" parent="ModeTabs/Sale" unique_id=1980000034]
+custom_minimum_size = Vector2(240, 0)
+
+[node name="QtyLabel" type="Label" parent="ModeTabs/Sale" unique_id=1980000035]
+text = "Qty"
+
+[node name="Qty" type="LineEdit" parent="ModeTabs/Sale" unique_id=1980000036]
+custom_minimum_size = Vector2(80, 0)
+text = "1"
+
+[node name="BtnSale" type="Button" parent="ModeTabs/Sale" unique_id=1980000037]
+text = "Sale"
+theme_override_styles/normal = SubResource("StyleBoxFlat_3")
+theme_override_styles/hover = SubResource("StyleBoxFlat_4")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_4")
+theme_override_colors/font_color = Color(0.95, 0.98, 0.95, 1)
+
+[node name="Restock" type="HBoxContainer" parent="ModeTabs" unique_id=1980000038]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="BranchLabel" type="Label" parent="ModeTabs/Restock" unique_id=1980000039]
+text = "Branch"
+
+[node name="Branch" type="OptionButton" parent="ModeTabs/Restock" unique_id=1980000040]
+custom_minimum_size = Vector2(180, 0)
+
+[node name="ProductLabel" type="Label" parent="ModeTabs/Restock" unique_id=1980000041]
+text = "Product"
+
+[node name="Product" type="OptionButton" parent="ModeTabs/Restock" unique_id=1980000042]
+custom_minimum_size = Vector2(240, 0)
+
+[node name="QtyLabel" type="Label" parent="ModeTabs/Restock" unique_id=1980000043]
+text = "Qty"
+
+[node name="Qty" type="LineEdit" parent="ModeTabs/Restock" unique_id=1980000044]
+custom_minimum_size = Vector2(80, 0)
+text = "1"
+
+[node name="BtnRestock" type="Button" parent="ModeTabs/Restock" unique_id=1980000045]
+text = "Restock"
+theme_override_styles/normal = SubResource("StyleBoxFlat_5")
+theme_override_styles/hover = SubResource("StyleBoxFlat_4")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_4")
+theme_override_colors/font_color = Color(0.95, 0.98, 0.95, 1)
+
+[node name="BagLabel" type="Label" parent="ModeTabs/Restock" unique_id=1980000046]
+text = "Bag"
+
+[node name="BagProduct" type="OptionButton" parent="ModeTabs/Restock" unique_id=1980000047]
+custom_minimum_size = Vector2(200, 0)
+
+[node name="KiloLabel" type="Label" parent="ModeTabs/Restock" unique_id=1980000048]
+text = "Kilo"
+
+[node name="KiloProduct" type="OptionButton" parent="ModeTabs/Restock" unique_id=1980000049]
+custom_minimum_size = Vector2(200, 0)
+
+[node name="BtnConvert" type="Button" parent="ModeTabs/Restock" unique_id=1980000050]
+text = "Open Bag -> Kilo"
+theme_override_styles/normal = SubResource("StyleBoxFlat_5")
+theme_override_styles/hover = SubResource("StyleBoxFlat_4")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_4")
+theme_override_colors/font_color = Color(0.95, 0.98, 0.95, 1)
+
+[node name="Transfer" type="HBoxContainer" parent="ModeTabs" unique_id=1980000051]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="FromLabel" type="Label" parent="ModeTabs/Transfer" unique_id=1980000052]
+text = "From"
+
+[node name="FromBranch" type="OptionButton" parent="ModeTabs/Transfer" unique_id=1980000053]
+custom_minimum_size = Vector2(180, 0)
+
+[node name="ToLabel" type="Label" parent="ModeTabs/Transfer" unique_id=1980000054]
+text = "To"
+
+[node name="ToBranch" type="OptionButton" parent="ModeTabs/Transfer" unique_id=1980000055]
+custom_minimum_size = Vector2(180, 0)
+
+[node name="ProductLabel" type="Label" parent="ModeTabs/Transfer" unique_id=1980000056]
+text = "Product"
+
+[node name="Product" type="OptionButton" parent="ModeTabs/Transfer" unique_id=1980000057]
+custom_minimum_size = Vector2(240, 0)
+
+[node name="QtyLabel" type="Label" parent="ModeTabs/Transfer" unique_id=1980000058]
+text = "Qty"
+
+[node name="Qty" type="LineEdit" parent="ModeTabs/Transfer" unique_id=1980000059]
+custom_minimum_size = Vector2(80, 0)
+text = "1"
+
+[node name="BtnTransfer" type="Button" parent="ModeTabs/Transfer" unique_id=1980000060]
+text = "Transfer"
+theme_override_styles/normal = SubResource("StyleBoxFlat_3")
+theme_override_styles/hover = SubResource("StyleBoxFlat_4")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_4")
+theme_override_colors/font_color = Color(0.95, 0.98, 0.95, 1)
+
+[node name="AutoRefresh" type="Timer" parent="." unique_id=1980000020]
+wait_time = 5.0
+autostart = true
+one_shot = false
+
+[node name="Toast" type="Label" parent="." unique_id=1980000021]
+layout_mode = 0
+offset_left = 700.0
+offset_top = 96.0
+offset_right = 980.0
+offset_bottom = 124.0
+text = "Saved"
+visible = false
+theme_override_colors/font_color = Color(0.8, 1, 0.8, 1)
+theme_override_styles/normal = SubResource("StyleBoxFlat_2")
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_bottom = 4
+
+[node name="ToastTimer" type="Timer" parent="." unique_id=1980000022]
+wait_time = 2.0
+autostart = false
+one_shot = true
+
+[node name="HBoxContainer" type="HBoxContainer" parent="." unique_id=1029371855]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_top = 110.0
+offset_right = -40.0
+offset_bottom = -40.0
+theme_override_constants/separation = 40
+
+[node name="PanelA" type="PanelContainer" parent="HBoxContainer" unique_id=1920264524]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_1")
+size_flags_horizontal = 3
+
+[node name="PanelABox" type="VBoxContainer" parent="HBoxContainer/PanelA" unique_id=1920264525]
+layout_mode = 2
+theme_override_constants/separation = 8
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 12
+
+[node name="HeaderA" type="Label" parent="HBoxContainer/PanelA/PanelABox" unique_id=1980000001]
+text = "Branch A"
+theme_override_font_sizes/font_size = 20
+
+[node name="TotalA" type="Label" parent="HBoxContainer/PanelA/PanelABox" unique_id=1980000101]
+text = "Total: ₱0.00"
+theme_override_colors/font_color = Color(0.7, 0.9, 0.75, 1)
+
+[node name="ColumnA" type="VBoxContainer" parent="HBoxContainer/PanelA/PanelABox" unique_id=1920264526]
+layout_mode = 2
+theme_override_constants/separation = 4
+size_flags_horizontal = 3
+
+[node name="PanelB" type="PanelContainer" parent="HBoxContainer" unique_id=1506513093]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_1")
+size_flags_horizontal = 3
+
+[node name="PanelBBox" type="VBoxContainer" parent="HBoxContainer/PanelB" unique_id=1506513094]
+layout_mode = 2
+theme_override_constants/separation = 8
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 12
+
+[node name="HeaderB" type="Label" parent="HBoxContainer/PanelB/PanelBBox" unique_id=1980000002]
+text = "Branch B"
+theme_override_font_sizes/font_size = 20
+
+[node name="TotalB" type="Label" parent="HBoxContainer/PanelB/PanelBBox" unique_id=1980000102]
+text = "Total: ₱0.00"
+theme_override_colors/font_color = Color(0.7, 0.9, 0.75, 1)
+
+[node name="ColumnB" type="VBoxContainer" parent="HBoxContainer/PanelB/PanelBBox" unique_id=1506513095]
+layout_mode = 2
+theme_override_constants/separation = 4
+size_flags_horizontal = 3
+
+[node name="PanelLog" type="PanelContainer" parent="HBoxContainer" unique_id=1980000023]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_1")
+size_flags_horizontal = 2
+
+[node name="PanelLogBox" type="VBoxContainer" parent="HBoxContainer/PanelLog" unique_id=1980000024]
+layout_mode = 2
+theme_override_constants/separation = 8
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_bottom = 12
+
+[node name="HeaderLog" type="Label" parent="HBoxContainer/PanelLog/PanelLogBox" unique_id=1980000025]
+text = "Transactions"
+theme_override_font_sizes/font_size = 18
+
+[node name="LogList" type="VBoxContainer" parent="HBoxContainer/PanelLog/PanelLogBox" unique_id=1980000026]
+layout_mode = 2
+theme_override_constants/separation = 6
+size_flags_horizontal = 3
+[node name="TruckStart" type="Marker2D" parent="." unique_id=1120455944]
+position = Vector2(200, 450)
+
+[node name="TruckEnd" type="Marker2D" parent="." unique_id=1953815989]
+position = Vector2(900, 450)
+
+[node name="Truck" type="ColorRect" parent="." unique_id=1177756156]
+visible = false
+layout_mode = 0
+offset_left = 200.0
+offset_top = 450.0
+offset_right = 280.0
+offset_bottom = 490.0
+color = Color(0.2, 0.6, 1, 1)

@@ -1,0 +1,7 @@
+web/node_modules/
+web/.next/
+web/.env.local
+godot/.godot/
+godot/.env
+**/*.log
+**/.DS_Store
