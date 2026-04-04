@@ -146,28 +146,43 @@ h1, h2, h3, .brand {
 }
 
 /* Mobile Overrides */
+/* Mobile Drawer Styles */
 @media (max-width: 1024px) {
   .sidebar {
     position: fixed;
     top: 0;
     left: 0;
     bottom: 0;
+    width: 280px;
+    min-width: 280px;
     transform: translateX(-100%);
-    box-shadow: 20px 0 50px rgba(0,0,0,0.5);
+    z-index: 200; /* Above top-bar */
+    box-shadow: none;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .sidebar.expanded {
     transform: translateX(0);
-    --sidebar-width: 280px;
+    box-shadow: 20px 0 50px rgba(0,0,0,0.5);
   }
 
   .sidebar.collapsed {
     transform: translateX(-100%);
+    box-shadow: none;
   }
 
   .main-content {
-    padding: 20px;
+    padding: 16px;
     width: 100vw;
+    margin-left: 0;
+  }
+
+  .top-bar {
+    padding: 0 16px;
+  }
+  
+  .dashboard-grid {
+    padding: 16px;
   }
 }
 
@@ -442,10 +457,36 @@ select:focus {
 .heat-cell.mid { background: var(--accent-amber); opacity: 0.8; }
 .heat-cell.low { background: var(--accent-rose); opacity: 0.8; }
 
+/* Sidebar Backdrop (Mobile Only) */
+.mobile-backdrop {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(4px);
+  z-index: 150; /* Between top-bar and sidebar */
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
 @media (max-width: 1024px) {
-  .sidebar {
-    position: fixed;
-    left: -280px;
-    transition: left 0.3s;
+  .mobile-backdrop.visible {
+    display: block;
+    opacity: 1;
+    pointer-events: auto;
   }
+}
+
+/* Modal Transitions */
+.modal-overlay {
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

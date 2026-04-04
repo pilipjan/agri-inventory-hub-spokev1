@@ -499,11 +499,27 @@ export default function Page() {
     setConfirmOpen(true);
   }
 
+  useEffect(() => {
+    // Collapse sidebar on small screens initially
+    if (window.innerWidth <= 1024) {
+      setIsSidebarExpanded(false);
+    }
+  }, []);
+
   return (
     <div className="app-layout">
+      {/* Mobile Backdrop */}
+      <div 
+        className={`mobile-backdrop ${isSidebarExpanded ? 'visible' : ''}`} 
+        onClick={() => setIsSidebarExpanded(false)}
+      />
+      
       <Sidebar 
         currentTab={mainTab} 
-        setTab={setMainTab} 
+        setTab={(tab) => {
+          setMainTab(tab);
+          if (window.innerWidth <= 1024) setIsSidebarExpanded(false);
+        }} 
         lowStockCount={lowStockCount} 
         todayStr={todayStr}
         isExpanded={isSidebarExpanded}
