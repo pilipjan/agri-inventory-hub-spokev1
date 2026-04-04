@@ -7,6 +7,7 @@ create table if not exists public.branches (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
   is_hub boolean not null default false,
+  barcode text,
   created_at timestamptz not null default now()
 );
 
@@ -15,8 +16,9 @@ create table if not exists public.products (
   id uuid primary key default gen_random_uuid(),
   brand text not null,
   category text not null check (category in ('Feed', 'Fertilizer')),
-  base_weight_kg numeric not null check (base_weight_kg > 0),
+  base_weight_kg numeric not null default 50,
   price_per_unit numeric not null default 0,
+  barcode text,
   created_at timestamptz not null default now()
 );
 
