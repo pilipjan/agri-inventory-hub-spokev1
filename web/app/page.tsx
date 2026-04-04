@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
+import { Html5QrcodeScanner } from "html5-qrcode";
 
 type Branch = { id: string; name: string; is_hub?: boolean };
-type Product = { id: string; brand: string; category: string; base_weight_kg: number; price_per_unit: number; base_unit?: string; alt_unit?: string; alt_factor?: number };
+type Product = { id: string; brand: string; category: string; base_weight_kg: number; price_per_unit: number; barcode?: string; base_unit?: string; alt_unit?: string; alt_factor?: number };
 type InventoryRow = { stock_level: number; product: Product; expiry_date?: string | null };
 type Transaction = {
   id?: string;
@@ -72,6 +73,8 @@ async function request(path: string, query = "", method: string = "GET", body?: 
   return res.json();
 }
 
+
+
 // Layout Components
 function Sidebar({ currentTab, setTab, lowStockCount, todayStr }: { 
   currentTab: string; 
@@ -99,6 +102,12 @@ function Sidebar({ currentTab, setTab, lowStockCount, todayStr }: {
           onClick={() => setTab("Transactions")}
           label="Transactions"
           icon={<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />}
+        />
+        <NavItem
+          active={currentTab === "Audit"}
+          onClick={() => setTab("Audit")}
+          label="Audit"
+          icon={<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></>}
         />
         <NavItem
           active={currentTab === "Analytics"}
@@ -148,7 +157,7 @@ export default function Page() {
   const [leftStock, setLeftStock] = useState<InventoryRow[]>([]);
   const [rightStock, setRightStock] = useState<InventoryRow[]>([]);
   const [mode, setMode] = useState<"Sale" | "Restock" | "Transfer">("Sale");
-  const [mainTab, setMainTab] = useState<"Inventory" | "Transactions" | "Analytics" | "Low Stock">("Inventory");
+  const [mainTab, setMainTab] = useState<"Inventory" | "Transactions" | "Analytics" | "Low Stock" | "Audit">("Inventory");
   const [qty, setQty] = useState<number>(1);
   const [productId, setProductId] = useState<string>("");
   const [productSearch, setProductSearch] = useState<string>("");
@@ -197,6 +206,7 @@ export default function Page() {
   const [hourlySales, setHourlySales] = useState<number[]>([]);
   const [branchPerf, setBranchPerf] = useState<{ name: string; qty: number }[]>([]);
   const [range, setRange] = useState<"today" | "week" | "month" | "year">("today");
+  const [isScanning, setIsScanning] = useState(false);
   const [topByCategory, setTopByCategory] = useState<{ category: string; name: string; qty: number }[]>([]);
   const [topWeekly, setTopWeekly] = useState<{ name: string; qty: number }[]>([]);
   const [topMonthly, setTopMonthly] = useState<{ name: string; qty: number }[]>([]);
@@ -217,7 +227,7 @@ export default function Page() {
   useEffect(() => {
     const load = async () => {
       const b: Branch[] = await request("/branches", "select=id,name,is_hub&order=name.asc");
-      const p: Product[] = await request("/products", "select=id,brand,category,base_weight_kg,price_per_unit&order=brand.asc");
+      const p: Product[] = await request("/products", "select=id,brand,category,base_weight_kg,price_per_unit,barcode&order=brand.asc");
       setBranches(b);
       setProducts(p);
       const hub = b.find((x) => x.is_hub) || b[0];
@@ -269,11 +279,11 @@ export default function Page() {
   async function refreshStocks() {
     const left: InventoryRow[] = await request(
       "/inventory",
-      `select=stock_level,product:products(brand,category,base_weight_kg,price_per_unit)&branch_id=eq.${leftBranch}`
+      `select=stock_level,product:products(brand,category,base_weight_kg,price_per_unit,barcode)&branch_id=eq.${leftBranch}`
     );
     const right: InventoryRow[] = await request(
       "/inventory",
-      `select=stock_level,product:products(brand,category,base_weight_kg,price_per_unit)&branch_id=eq.${rightBranch}`
+      `select=stock_level,product:products(brand,category,base_weight_kg,price_per_unit,barcode)&branch_id=eq.${rightBranch}`
     );
     setLeftStock(left);
     setRightStock(right);
@@ -283,7 +293,7 @@ export default function Page() {
     const { startToday } = getDateRanges();
     const tx: Transaction[] = await request(
       "/transactions",
-      `select=id,type,quantity,created_at,status,status_reason,batch_number,from_branch,to_branch,from:branches!transactions_from_branch_fkey(name),to:branches!transactions_to_branch_fkey(name),product:products(id,brand,category,price_per_unit,base_weight_kg,base_unit)&created_at=gte.${startToday}&order=created_at.desc`
+      `select=id,type,quantity,created_at,status,status_reason,batch_number,from_branch,to_branch,from:branches!transactions_from_branch_fkey(name),to:branches!transactions_to_branch_fkey(name),product:products(id,brand,category,price_per_unit,base_weight_kg,base_unit,barcode)&created_at=gte.${startToday}&order=created_at.desc`
     );
     setTransactions(tx);
   }
@@ -525,18 +535,29 @@ export default function Page() {
                     </FormField>
                   )}
                   <FormField label="Search Product">
-                    <input
-                      type="text"
-                      placeholder="Type brand name..."
-                      value={productSearch}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setProductSearch(val);
-                        const hit = products.find(p => p.brand.toLowerCase() === val.toLowerCase());
-                        if (hit) setProductId(hit.id);
-                        setSearch(val);
-                      }}
-                    />
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <input
+                        type="text"
+                        placeholder="Type brand name..."
+                        style={{ flex: 1 }}
+                        value={productSearch}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setProductSearch(val);
+                          const hit = products.find(p => p.brand.toLowerCase() === val.toLowerCase());
+                          if (hit) setProductId(hit.id);
+                          setSearch(val);
+                        }}
+                      />
+                      <button 
+                        className="btn-primary secondary" 
+                        style={{ padding: '8px', width: '42px', display: 'flex', justifyContent: 'center', alignItems: 'center' }}
+                        title="Scan Barcode"
+                        onClick={() => setIsScanning(true)}
+                      >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                      </button>
+                    </div>
                   </FormField>
                   <FormField label="Select Product">
                     <Select value={productId} onChange={setProductId} options={products.map(p => ({id: p.id, name: p.brand}))} />
@@ -696,15 +717,15 @@ export default function Page() {
 
           {mainTab === "Inventory" && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-               <div className="glass-panel" style={{ padding: '12px' }}>
-                <div className="panel-header" style={{ marginBottom: '16px', padding: '8px' }}>
-                  <div className="page-title" style={{ fontSize: '18px' }}>Inventory Filters</div>
+               <div className="glass-panel" style={{ padding: '20px' }}>
+                <div className="panel-header" style={{ marginBottom: '16px' }}>
+                  <div className="page-title" style={{ fontSize: '16px' }}>Stock View Filters</div>
                 </div>
-                <div style={{ display: 'flex', gap: '16px', padding: '0 8px 8px' }}>
+                <div style={{ display: 'flex', gap: '16px' }}>
                   <div style={{ flex: 1 }}>
                     <input 
                       type="text" 
-                      placeholder="Search stock..." 
+                      placeholder="Filter visible stock by name..." 
                       value={search} 
                       onChange={(e) => setSearch(e.target.value)}
                       style={{ width: '100%', padding: '10px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', borderRadius: '8px', color: 'white' }}
@@ -728,6 +749,75 @@ export default function Page() {
               <div className="inventory-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(450px, 1fr))', gap: '24px' }}>
                 <BranchCard title={nameFromId(branches, leftBranch)} total={sumTotal(filterItems(leftStock, search, category))} items={filterItems(leftStock, search, category)} />
                 <BranchCard title={nameFromId(branches, rightBranch)} total={sumTotal(filterItems(rightStock, search, category))} items={filterItems(rightStock, search, category)} />
+              </div>
+            </div>
+          )}
+
+          {mainTab === "Audit" && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+              <div className="glass-panel" style={{ padding: '24px' }}>
+                <div className="panel-header" style={{ marginBottom: '20px' }}>
+                  <div className="page-title" style={{ fontSize: '20px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    Comprehensive Inventory Audit
+                  </div>
+                  <button 
+                    onClick={() => printInventoryAudit(auditBranch, auditStart, auditEnd, auditLimit, auditProductIds)}
+                    className="btn btn-primary"
+                    style={{ padding: '10px 24px', fontSize: '14px', fontWeight: 'bold' }}
+                  >
+                    Generate Printable Report
+                  </button>
+                </div>
+                
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '20px' }}>
+                  <FormField label="Target Branch">
+                    <select 
+                      value={auditBranch} 
+                      onChange={(e) => setAuditBranch(e.target.value)}
+                      style={{ width: '100%', padding: '12px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', borderRadius: '8px', color: 'white' }}
+                    >
+                      <option value="">All Branches</option>
+                      {branches.map(b => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                    </select>
+                  </FormField>
+                  
+                  <FormField label="Start Date">
+                    <input 
+                      type="date" 
+                      value={auditStart} 
+                      onChange={(e) => setAuditStart(e.target.value)}
+                      style={{ width: '100%', padding: '12px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', borderRadius: '8px', color: 'white' }}
+                    />
+                  </FormField>
+                  
+                  <FormField label="End Date">
+                    <input 
+                      type="date" 
+                      value={auditEnd} 
+                      onChange={(e) => setAuditEnd(e.target.value)}
+                      style={{ width: '100%', padding: '12px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', borderRadius: '8px', color: 'white' }}
+                    />
+                  </FormField>
+                  
+                  <FormField label="Item Search">
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Integra, Hog Feed..." 
+                      value={auditProductSearch}
+                      onChange={(e) => setAuditProductSearch(e.target.value)}
+                      style={{ width: '100%', padding: '12px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', borderRadius: '8px', color: 'white' }}
+                    />
+                  </FormField>
+                </div>
+
+                <div style={{ marginTop: '24px', padding: '16px', background: 'rgba(52, 211, 153, 0.03)', border: '1px solid rgba(52, 211, 153, 0.1)', borderRadius: '12px' }}>
+                  <div className="text-sm text-muted">
+                    <strong>Report Tip:</strong> This audit includes all stock movements (Sales, Restocks, and Transfers) for the selected period. Use "All Branches" to see global movement.
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -895,8 +985,69 @@ export default function Page() {
           </div>
         </div>
       )}
+
+      {isScanning && (
+        <div className="modal-overlay" style={{ zIndex: 3000 }}>
+          <div className="modal" style={{ maxWidth: '500px', width: '95%', padding: '0', overflow: 'hidden', background: '#000' }}>
+            <div style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--panel-bg)', borderBottom: '1px solid var(--border-light)' }}>
+              <div className="page-title" style={{ fontSize: '16px' }}>Scan Product Barcode</div>
+              <button 
+                className="btn secondary" 
+                style={{ padding: '4px 12px', fontSize: '12px' }}
+                onClick={() => setIsScanning(false)}
+              >
+                Close
+              </button>
+            </div>
+            <div style={{ position: 'relative' }}>
+              <Scanner 
+                onResult={(result) => {
+                  const hit = products.find(p => (p as any).barcode === result || p.brand.toLowerCase() === result.toLowerCase());
+                  if (hit) {
+                    setProductId(hit.id);
+                    setProductSearch(hit.brand);
+                    setIsScanning(false);
+                    setToast(`Scanned: ${hit.brand} ✓`);
+                    setTimeout(() => setToast(""), 2000);
+                  } else {
+                    setToast(`Not found: ${result}`);
+                    setTimeout(() => setToast(""), 2000);
+                  }
+                }} 
+              />
+              <div style={{ position: 'absolute', bottom: '20px', left: '0', right: '0', textAlign: 'center', pointerEvents: 'none' }}>
+                <div style={{ display: 'inline-block', padding: '8px 16px', background: 'rgba(0,0,0,0.6)', borderRadius: '20px', color: 'white', fontSize: '12px', border: '1px solid rgba(255,255,255,0.2)' }}>
+                  Align barcode within the guide
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+function Scanner({ onResult }: { onResult: (res: string) => void }) {
+  useEffect(() => {
+    const scanner = new Html5QrcodeScanner(
+      "reader",
+      { fps: 10, qrbox: { width: 250, height: 250 }, rememberLastUsedCamera: true },
+      /* verbose= */ false
+    );
+    scanner.render(
+      (decodedText) => {
+        onResult(decodedText);
+        scanner.clear();
+      },
+      (error) => {}
+    );
+    return () => {
+      scanner.clear().catch(e => console.error("Failed to clear scanner", e));
+    };
+  }, [onResult]);
+
+  return <div id="reader" style={{ width: '100%', minHeight: '300px', background: '#000' }}></div>;
 }
 
 function NavItem({ active, onClick, label, icon }: { active: boolean; onClick: () => void; label: string; icon: React.ReactNode }) {
