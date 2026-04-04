@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 type Branch = { id: string; name: string; is_hub?: boolean };
-type Product = { id: string; brand: string; category: string; base_weight_kg: number; price_per_unit: number };
-type InventoryRow = { stock_level: number; product: Product };
+type Product = { id: string; brand: string; category: string; base_weight_kg: number; price_per_unit: number; base_unit?: string; alt_unit?: string; alt_factor?: number };
+type InventoryRow = { stock_level: number; product: Product; expiry_date?: string | null };
 type Transaction = {
   id?: string;
   type: string;
@@ -17,22 +17,38 @@ type Transaction = {
   to_branch?: string | null;
   from?: { name: string } | null;
   to?: { name: string } | null;
-  product?: { id: string; brand: string; category?: string; price_per_unit?: number; base_weight_kg?: number } | null;
+  product?: { 
+    id: string; 
+    brand: string; 
+    category?: string; 
+    price_per_unit?: number; 
+    base_weight_kg?: number; 
+    base_unit?: string;
+    alt_unit?: string; 
+    alt_factor?: number 
+  } | null;
+  batch_number?: string | null;
+  expiry_date?: string | null;
 };
 type LowStockRow = {
   stock_level: number;
   branch?: { name: string } | null;
-  product?: { brand: string; category?: string; price_per_unit?: number; base_weight_kg?: number } | null;
+  product?: { brand: string; category?: string; price_per_unit?: number; base_weight_kg?: number; alt_unit?: string; alt_factor?: number } | null;
 };
 type TxLite = { type: string; quantity: number; from_branch: string | null; to_branch: string | null };
-type SnapshotRow = { stock_level: number; snapshot_month: string; branch_id: string; product?: { price_per_unit?: number } | null };
+type SnapshotRow = {
+  stock_level: number;
+  snapshot_month: string;
+  branch_id: string;
+  product?: { id: string; brand: string; category?: string; price_per_unit?: number; base_weight_kg?: number; alt_unit?: string; alt_factor?: number } | null;
+};
 type AuditTx = {
   type: string;
   quantity: number;
   created_at: string;
   from_branch: string | null;
   to_branch: string | null;
-  product?: { id: string; brand: string; category?: string; price_per_unit?: number; base_weight_kg?: number } | null;
+  product?: { id: string; brand: string; category?: string; price_per_unit?: number; base_weight_kg?: number; alt_unit?: string; alt_factor?: number } | null;
 };
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -54,6 +70,74 @@ async function request(path: string, query = "", method: string = "GET", body?: 
   if (!res.ok) throw new Error(await res.text());
   if (res.status === 204) return null;
   return res.json();
+}
+
+// Layout Components
+function Sidebar({ currentTab, setTab, lowStockCount, todayStr }: { 
+  currentTab: string; 
+  setTab: (t: any) => void; 
+  lowStockCount: number;
+  todayStr: string;
+}) {
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-header">
+        <div className="brand" style={{ fontSize: '20px', fontWeight: '800', color: 'white', letterSpacing: '-0.5px' }}>
+          AGRI<span style={{ color: 'var(--primary)' }}>HUB</span>
+        </div>
+        <div className="text-muted text-xs font-bold" style={{ marginTop: '4px', letterSpacing: '1px' }}>ERP SYSTEM v1.0</div>
+      </div>
+      <div className="sidebar-content">
+        <NavItem
+          active={currentTab === "Inventory"}
+          onClick={() => setTab("Inventory")}
+          label="Inventory"
+          icon={<path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />}
+        />
+        <NavItem
+          active={currentTab === "Transactions"}
+          onClick={() => setTab("Transactions")}
+          label="Transactions"
+          icon={<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />}
+        />
+        <NavItem
+          active={currentTab === "Analytics"}
+          onClick={() => setTab("Analytics")}
+          label="Analytics"
+          icon={<path d="M18 20V10M12 20V4M6 20v-6" />}
+        />
+        <NavItem
+          active={currentTab === "Low Stock"}
+          onClick={() => setTab("Low Stock")}
+          label="Low Stock"
+          icon={<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />}
+        />
+      </div>
+      <div className="sidebar-footer" style={{ padding: '24px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+        <div className="glass-panel" style={{ padding: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+          <div className="text-xs text-muted font-bold mb-1">SYSTEM STATUS</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="pulse-dot" style={{ width: '8px', height: '8px', background: 'var(--primary)', borderRadius: '50%' }}></div>
+            <span className="text-xs text-white">Live Monitoring</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+interface FormFieldProps {
+  label: string;
+  children: React.ReactNode;
+}
+
+function FormField({ label, children }: FormFieldProps) {
+  return (
+    <div className="field-group">
+      <div className="field-label">{label}</div>
+      {children}
+    </div>
+  );
 }
 
 export default function Page() {
@@ -104,6 +188,9 @@ export default function Page() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string>("all");
   const [notes, setNotes] = useState("");
+  const [uomMode, setUomMode] = useState<"base" | "alt">("base");
+  const [expiryDate, setExpiryDate] = useState("");
+  const [batchNumber, setBatchNumber] = useState("");
   const [salesToday, setSalesToday] = useState(0);
   const [salesYesterday, setSalesYesterday] = useState(0);
   const [topToday, setTopToday] = useState<{ name: string; qty: number }[]>([]);
@@ -150,6 +237,8 @@ export default function Page() {
     load().catch((e) => setStatus(e.message));
   }, []);
 
+  const activeProduct = useMemo(() => products.find((p) => p.id === productId), [products, productId]);
+
   const todayStr = useMemo(() => {
     const d = new Date();
     return d.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
@@ -194,7 +283,7 @@ export default function Page() {
     const { startToday } = getDateRanges();
     const tx: Transaction[] = await request(
       "/transactions",
-      `select=id,type,quantity,created_at,status,from_branch,to_branch,from:branches!transactions_from_branch_fkey(name),to:branches!transactions_to_branch_fkey(name),product:products(id,brand,category,price_per_unit,base_weight_kg)&created_at=gte.${startToday}&order=created_at.desc`
+      `select=id,type,quantity,created_at,status,status_reason,batch_number,from_branch,to_branch,from:branches!transactions_from_branch_fkey(name),to:branches!transactions_to_branch_fkey(name),product:products(id,brand,category,price_per_unit,base_weight_kg,base_unit)&created_at=gte.${startToday}&order=created_at.desc`
     );
     setTransactions(tx);
   }
@@ -291,32 +380,38 @@ export default function Page() {
 
   async function submit() {
     if (isSubmitting) return;
-    setIsSubmitting(true);
-    setStatus("");
-    try {
-      openConfirm(`Confirm ${mode}`, `Proceed with ${mode}?`, false, async () => {
-      const payload: any = {
-        type: mode,
-        from_branch: mode === "Restock" ? null : activeBranch,
-        to_branch: mode === "Sale" ? null : mode === "Restock" ? activeBranch : toBranch,
-        product_id: productId,
-        quantity: qty,
-        status: "Posted",
-        status_reason: notes.trim() || null
-      };
-      await request("/transactions", "", "POST", payload);
-      setNotes("");
-      await refreshStocks();
-      await refreshTransactions();
-      await refreshSalesSummary(range);
-      setToast(`${mode} saved`);
-      setTimeout(() => setToast(""), 2000);
-      });
-    } catch (e: any) {
-      setStatus(e.message || "Request failed");
-    } finally {
-      setIsSubmitting(false);
-    }
+    const activeProduct = products.find((p) => p.id === productId);
+    const finalQty = uomMode === "alt" && activeProduct?.alt_factor ? qty * activeProduct.alt_factor : qty;
+
+    openConfirm(`Confirm ${mode}`, `Proceed with ${mode}?`, false, async () => {
+      setIsSubmitting(true);
+      setStatus("");
+      try {
+        await request("/transactions", "", "POST", {
+          type: mode,
+          quantity: finalQty,
+          product_id: productId,
+          from_branch: mode === "Restock" ? null : activeBranch,
+          to_branch: mode === "Sale" ? null : mode === "Restock" ? activeBranch : toBranch,
+          status_reason: notes.trim() || null,
+          batch_number: batchNumber || null,
+          expiry_date: expiryDate || null
+        });
+        setQty(1);
+        setNotes("");
+        setBatchNumber("");
+        setExpiryDate("");
+        await refreshStocks();
+        await refreshTransactions();
+        await refreshSalesSummary(range);
+        setToast(`${mode} saved`);
+        setTimeout(() => setToast(""), 2000);
+      } catch (e: any) {
+        setStatus(e.message || "Request failed");
+      } finally {
+        setIsSubmitting(false);
+      }
+    });
   }
 
   async function cancelTransaction(tx: Transaction) {
@@ -333,9 +428,22 @@ export default function Page() {
     });
   }
 
+  async function markReceived(tx: Transaction) {
+    if (!tx.id) return;
+    openConfirm("Confirm Received", `Confirm that the transfer of ${tx.quantity} ${tx.product?.base_unit || 'kg'} of ${tx.product?.brand} has been received?`, false, async () => {
+      await request("/transactions", `id=eq.${tx.id}`, "PATCH", {
+        status: "Received",
+        status_at: new Date().toISOString()
+      });
+      await refreshTransactions();
+      setToast("Transfer marked as Received ✓");
+      setTimeout(() => setToast(""), 2500);
+    });
+  }
+
   async function markNotReceived(tx: Transaction) {
     if (!tx.id) return;
-    openConfirm("Mark Not Received", "Mark this transfer as NOT RECEIVED?", true, async () => {
+    openConfirm("Mark Not Received", `Mark transfer of ${tx.product?.brand} as NOT RECEIVED? This will flag it for review.`, true, async () => {
       await request("/transactions", `id=eq.${tx.id}`, "PATCH", {
         status: "NotReceived",
         status_reason: confirmReason || null,
@@ -344,6 +452,8 @@ export default function Page() {
       await refreshStocks();
       await refreshTransactions();
       await refreshSalesSummary(range);
+      setToast("Transfer flagged as Not Received");
+      setTimeout(() => setToast(""), 2500);
     });
   }
 
@@ -357,554 +467,413 @@ export default function Page() {
   }
 
   return (
-    <>
-      <div className="app">
-      <nav className="sidebar">
-        <div className="sidebar-header">
-          <div className="brand">
-            <span className="brand-dot" />
-            Agri Inventory
-          </div>
-        </div>
-        <div className="sidebar-content">
-          <NavItem
-            active={mainTab === "Inventory"}
-            onClick={() => setMainTab("Inventory")}
-            label="Inventory"
-            icon={<path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />}
-          />
-          <NavItem
-            active={mainTab === "Transactions"}
-            onClick={() => setMainTab("Transactions")}
-            label="Transactions"
-            icon={<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />}
-          />
-          <NavItem
-            active={mainTab === "Analytics"}
-            onClick={() => setMainTab("Analytics")}
-            label="Analytics"
-            icon={<path d="M18 20V10M12 20V4M6 20v-6" />}
-          />
-          <NavItem
-            active={mainTab === "Low Stock"}
-            onClick={() => setMainTab("Low Stock")}
-            label="Low Stock"
-            icon={<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />}
-          />
-        </div>
-      </nav>
+    <div className="app-layout">
+      <Sidebar 
+        currentTab={mainTab} 
+        setTab={setMainTab} 
+        lowStockCount={lowStockCount} 
+        todayStr={todayStr}
+      />
 
-      <div className="main-container">
-        <div className="topbar">
-          <div className="chip">Hub & Spoke</div>
-          {status && <span className="chip">{status}</span>}
-          {toast && <span className="toast">{toast}</span>}
-          <div className="spacer" />
-          <div className="toolbar">
-            <span className="chip primary">{todayStr}</span>
-            {lowStockCount > 0 && <span className="chip danger">Low stock: {lowStockCount}</span>}
-          </div>
-        </div>
-
-        <div className="content">
-          <div className="panel header">
-            <div className="panel-header">
-              <div className="panel-title">{mainTab} Overview</div>
-              <span className="panel-sub">Auto-refresh 5s</span>
-            </div>
-            {mainTab === "Transactions" && (
-              <div className="panel-body">
-                <div className="tabs sub-tabs">
-                  {(["Sale", "Restock", "Transfer"] as const).map((t) => (
-                    <button key={t} className={`tab ${mode === t ? "active" : ""}`} onClick={() => setMode(t)}>
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
+      <main className="main-content">
+        <header className="top-bar">
+          <div className="page-title">{mainTab}</div>
+          <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+            {status && (
+              <span className="badge badge-success" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span className="pulse-dot" style={{ width: '8px', height: '8px', background: 'var(--primary)', borderRadius: '50%' }}></span>
+                {status}
+              </span>
             )}
+            {toast && <div className="glass-panel" style={{ padding: '8px 16px', fontSize: '12px', border: '1px solid var(--primary)', color: 'white' }}>{toast}</div>}
+            <div className="text-muted text-sm font-medium">{todayStr}</div>
           </div>
+        </header>
 
-        {mainTab === "Transactions" && (
-          <>
-            <div className="panel header">
-          <div className="panel-header">
-            <div className="panel-title">Transaction Entry</div>
-          </div>
-          <div className="panel-body">
-            <div className="form-row">
-              <Field label="Active Branch">
-                <Select value={activeBranch} onChange={setActiveBranch} options={branches} />
-              </Field>
-              {mode === "Transfer" ? (
-                <>
-                  <button
-                    className="icon-btn"
-                    title="Swap from/to"
-                    onClick={() => {
-                      setActiveBranch(toBranch);
-                      setToBranch(activeBranch);
-                    }}
-                  >
-                    ⇄
-                  </button>
-                  <Field label="To">
-                    <Select value={toBranch} onChange={setToBranch} options={branches} />
-                  </Field>
-                </>
-              ) : null}
-              <Field label="Product Search">
-                <input
-                  list={productSearch.trim().length > 0 ? "product-suggestions" : undefined}
-                  value={productSearch}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setProductSearch(value);
-                    const hit = products.find((p) => p.brand.toLowerCase() === value.toLowerCase());
-                    if (hit) setProductId(hit.id);
-                  }}
-                  placeholder="Type to search..."
-                />
-                {productSearch.trim().length > 0 && (
-                  <datalist id="product-suggestions">
-                    {products.slice(0, 200).map((p) => (
-                      <option key={p.id} value={p.brand} />
-                    ))}
-                  </datalist>
-                )}
-              </Field>
-              <Field label="Product">
-                <Select value={productId} onChange={setProductId} options={filteredProducts} labelKey="brand" />
-              </Field>
-              <Field label="Qty">
-                <input type="number" min={0} value={qty} onChange={(e) => setQty(Number(e.target.value))} />
-              </Field>
-              <Field label="Notes (Optional)">
-                <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. For North Field" />
-              </Field>
-              <button className="btn" onClick={submit} disabled={isSubmitting}>
-                {mode}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="panel">
-          <div className="panel-header">
-            <div className="panel-title">Transactions - {mode}</div>
-            <div className="toolbar">
-              <button
-                className="btn secondary"
-                onClick={() =>
-                  printTransactions(
-                    filterTxForActive(transactions, mode, activeBranch),
-                    activeBranch,
-                    nameFromId(branches, activeBranch),
-                    mode
-                  )
-                }
-              >
-                Print
-              </button>
-            </div>
-          </div>
-          <div className="panel-body log">
-            {filterTxForActive(transactions, mode, activeBranch).length === 0 && <div className="muted">No transactions yet</div>}
-            {filterTxForActive(transactions, mode, activeBranch).map((t, i) => (
-              <div key={i} className={`log-item ${t.status === "Canceled" || t.status === "NotReceived" ? "canceled" : ""}`}>
-                {t.type} - {t.product?.brand || "Product"} - {txSign(t)}
-                {Math.abs(Number(t.quantity || 0))} - {(t.from?.name || "") + (t.to?.name ? ` -> ${t.to?.name}` : "")} -{" "}
-                {t.product?.price_per_unit ? `PHP ${t.product.price_per_unit.toFixed(2)}` : "PHP 0.00"} -{" "}
-                PHP {txAmount(t).toFixed(2)} - {t.created_at ? new Date(t.created_at).toLocaleString() : ""}{" "}
-                {t.product?.id ? `- Remaining: ${getRemaining(activeStock, t.product.id).toFixed(2)}` : ""}{" "}
-                {t.type === "Transfer" && (
-                  <span className={`status ${transferDirection(t, activeBranch) === "IN" ? "" : "warn"}`}>
-                    {transferDirection(t, activeBranch)}
-                  </span>
-                )}
-                {t.status && (
-                  <span className={`status ${t.status === "Canceled" ? "cancel" : t.status === "NotReceived" ? "warn" : ""}`}>
-                    {t.status}
-                  </span>
-                )}
-                {t.status && t.status_reason ? ` (${t.status_reason})` : ""}
-                {t.status !== "Canceled" && t.status !== "NotReceived" && (
-                  <button className="btn secondary small" onClick={() => cancelTransaction(t)}>
-                    Cancel
-                  </button>
-                )}
-                {t.type === "Transfer" && t.status !== "NotReceived" && t.status !== "Canceled" && (
-                  <button className="btn secondary small" onClick={() => markNotReceived(t)}>
-                    Not Received
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-          </>
-        )}
-
-        {mainTab === "Inventory" && (
-          <>
-            <div className="panel header">
-              <div className="panel-header">
-                <div className="panel-title">Inventory Compare</div>
-              </div>
-              <div className="panel-body form-row">
-                <Field label="Left Branch">
-                  <Select value={leftBranch} onChange={setLeftBranch} options={branches} />
-                </Field>
-                <button
-                  className="icon-btn"
-                  title="Swap branches"
-                  onClick={() => {
-                    setLeftBranch(rightBranch);
-                    setRightBranch(leftBranch);
-                  }}
-                >
-                  ⇄
-                </button>
-                <Field label="Right Branch">
-                  <Select value={rightBranch} onChange={setRightBranch} options={branches} />
-                </Field>
-              </div>
-            </div>
-
-            <div className="panel">
-              <div className="panel-header">
-                <div className="panel-title">Inventory Change (Transactions)</div>
-                <div className="panel-sub">This Month vs Last Month</div>
-              </div>
-              <div className="panel-body log">
-                <div className="log-item">
-                  {nameFromId(branches, leftBranch)} - This Month: {invChange.leftMonth.toFixed(2)} | Last Month: {invChange.leftLastMonth.toFixed(2)}
-                </div>
-                <div className="log-item">
-                  {nameFromId(branches, rightBranch)} - This Month: {invChange.rightMonth.toFixed(2)} | Last Month:{" "}
-                  {invChange.rightLastMonth.toFixed(2)}
-                </div>
-                <div className="muted">Based on transactions (restock +, sale -, transfer in/out)</div>
-              </div>
-            </div>
-
-            <div className="panel">
-              <div className="panel-header">
-                <div className="panel-title">Inventory Snapshot (Monthly)</div>
-                <div className="panel-sub">Actual stock values</div>
-              </div>
-              <div className="panel-body log">
-                {!snapshotCompare.hasData && <div className="muted">No snapshot data yet. Run monthly snapshot first.</div>}
-                {snapshotCompare.hasData && (
-                  <>
-                    <div className="log-item">
-                      {nameFromId(branches, leftBranch)} - This Month: PHP {snapshotCompare.leftNow.toFixed(2)} | Last Month: PHP{" "}
-                      {snapshotCompare.leftLast.toFixed(2)}
-                    </div>
-                    <div className="log-item">
-                      {nameFromId(branches, rightBranch)} - This Month: PHP {snapshotCompare.rightNow.toFixed(2)} | Last Month: PHP{" "}
-                      {snapshotCompare.rightLast.toFixed(2)}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="panel">
-              <div className="panel-header">
-                <div className="panel-title">Inventory Audit (Print)</div>
-                <div className="panel-sub">Sales, restock, transfer in/out + remaining stock</div>
-              </div>
-              <div className="panel-body form-row">
-                <Field label="Branch">
-                  <Select value={auditBranch} onChange={setAuditBranch} options={branches} />
-                </Field>
-                <Field label="Start">
-                  <input type="date" value={auditStart} onChange={(e) => setAuditStart(e.target.value)} />
-                </Field>
-                <Field label="End">
-                  <input type="date" value={auditEnd} onChange={(e) => setAuditEnd(e.target.value)} />
-                </Field>
-                <Field label="Item">
-                  <input
-                    list={auditProductSearch.trim().length > 0 ? "audit-product-suggestions" : undefined}
-                    value={auditProductSearch}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setAuditProductSearch(value);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        const hit = products.find((p) => p.brand.toLowerCase() === auditProductSearch.trim().toLowerCase());
-                        if (!hit) return;
-                        if (!auditProductIds.includes(hit.id)) {
-                          setAuditProductIds([...auditProductIds, hit.id]);
-                        }
-                        setAuditProductSearch("");
-                      }
-                    }}
-                    placeholder="Type product name..."
-                  />
-                  {auditProductSearch.trim().length > 0 && (
-                    <datalist id="audit-product-suggestions">
-                      {products.slice(0, 200).map((p) => (
-                        <option key={p.id} value={p.brand} />
-                      ))}
-                    </datalist>
-                  )}
-                </Field>
-                <button
-                  className="btn secondary"
-                  onClick={() => {
-                    const hit = products.find((p) => p.brand.toLowerCase() === auditProductSearch.trim().toLowerCase());
-                    if (!hit) return;
-                    if (!auditProductIds.includes(hit.id)) {
-                      setAuditProductIds([...auditProductIds, hit.id]);
-                    }
-                    setAuditProductSearch("");
-                  }}
-                >
-                  Add Item
-                </button>
-                <button
-                  className="btn secondary"
-                  onClick={() => {
-                    setAuditProductIds([]);
-                    setAuditProductSearch("");
-                  }}
-                >
-                  All Items
-                </button>
-                <Field label="Top N">
-                  <input type="number" min={1} value={auditLimit} onChange={(e) => setAuditLimit(Number(e.target.value))} />
-                </Field>
-                <button
-                  className="btn secondary"
-                  onClick={() => printInventoryAudit(auditBranch, auditStart, auditEnd, auditLimit, auditProductIds)}
-                >
-                  Print Audit
-                </button>
-              </div>
-              {auditProductIds.length > 0 && (
-                <div className="chip-row">
-                  <span className="chip">Selected: {auditProductIds.length}</span>
-                  {auditProductIds.map((id) => (
-                    <span key={id} className="chip">
-                      {products.find((p) => p.id === id)?.brand || id}
-                      <button className="chip-x" onClick={() => setAuditProductIds(auditProductIds.filter((x) => x !== id))}>
-                        x
+        <div className="dashboard-grid">
+          {mainTab === "Transactions" && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+              <div className="glass-panel">
+                <div className="panel-header" style={{ marginBottom: '20px' }}>
+                  <div className="page-title" style={{ fontSize: '18px' }}>Create Transaction</div>
+                  <div className="tabs">
+                    {(["Sale", "Restock", "Transfer"] as const).map((t) => (
+                      <button key={t} className={`btn-primary ${mode === t ? "" : "secondary"}`} 
+                              style={{ 
+                                padding: '8px 16px', 
+                                background: mode === t ? 'var(--primary)' : 'transparent', 
+                                border: mode === t ? 'none' : '1px solid var(--border-light)', 
+                                color: mode === t ? 'white' : 'var(--text-muted)',
+                                borderRadius: '8px',
+                                cursor: 'pointer',
+                                transition: 'all 0.2s ease'
+                              }}
+                              onClick={() => setMode(t)}>
+                        {t}
                       </button>
-                    </span>
+                    ))}
+                  </div>
+                </div>
+                
+                <div className="form-grid">
+                  <FormField label="Active Branch">
+                    <Select value={activeBranch} onChange={setActiveBranch} options={branches} />
+                  </FormField>
+                  {mode === "Transfer" && (
+                    <FormField label="To Branch">
+                      <Select value={toBranch} onChange={setToBranch} options={branches} />
+                    </FormField>
+                  )}
+                  <FormField label="Search Product">
+                    <input
+                      type="text"
+                      placeholder="Type brand name..."
+                      value={productSearch}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setProductSearch(val);
+                        const hit = products.find(p => p.brand.toLowerCase() === val.toLowerCase());
+                        if (hit) setProductId(hit.id);
+                        setSearch(val);
+                      }}
+                    />
+                  </FormField>
+                  <FormField label="Select Product">
+                    <Select value={productId} onChange={setProductId} options={products.map(p => ({id: p.id, name: p.brand}))} />
+                  </FormField>
+                  
+                  <FormField label="Unit Mode">
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button className={`btn-primary ${uomMode === "base" ? "" : "secondary"}`}
+                              style={{ flex: 1, padding: '8px', fontSize: '12px', background: uomMode === 'base' ? 'var(--primary)' : 'rgba(255,255,255,0.05)', color: uomMode === 'base' ? 'white' : 'var(--text-muted)', border: uomMode === 'base' ? 'none' : '1px solid var(--border-light)', borderRadius: '6px' }} 
+                              onClick={() => setUomMode("base")}>
+                        Base ({activeProduct?.base_unit || "kg"})
+                      </button>
+                      <button className={`btn-primary ${uomMode === "alt" ? "" : "secondary"}`}
+                              style={{ flex: 1, padding: '8px', fontSize: '12px', background: uomMode === 'alt' ? 'var(--primary)' : 'rgba(255,255,255,0.05)', color: uomMode === 'alt' ? 'white' : 'var(--text-muted)', border: uomMode === 'alt' ? 'none' : '1px solid var(--border-light)', borderRadius: '6px' }}
+                              onClick={() => setUomMode("alt")}>
+                        {activeProduct?.alt_unit || "Sack"} ({activeProduct?.alt_factor || 50}kg)
+                      </button>
+                    </div>
+                  </FormField>
+                  <FormField label="Quantity">
+                    <input type="number" value={qty} onChange={(e) => setQty(Number(e.target.value))} />
+                  </FormField>
+                  <FormField label="Batch #">
+                    <input type="text" value={batchNumber} onChange={(e) => setBatchNumber(e.target.value)} placeholder="Optional" />
+                  </FormField>
+                  <FormField label="Expiry Date">
+                    <input type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+                  </FormField>
+                </div>
+
+                <div style={{ marginTop: '20px' }}>
+                  <FormField label="Notes">
+                    <textarea style={{ width: '100%', minHeight: '80px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', borderRadius: '8px', padding: '12px', color: 'white' }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Transaction notes..." />
+                  </FormField>
+                </div>
+
+                <button className="btn-primary" style={{ width: '100%', marginTop: '24px', padding: '14px', fontSize: '16px', fontWeight: '600' }} onClick={submit} disabled={isSubmitting}>
+                  {isSubmitting ? "Processing..." : `Confirm ${mode}`}
+                </button>
+              </div>
+
+              <div className="glass-panel">
+                <div className="panel-header" style={{ marginBottom: '16px' }}>
+                  <div className="page-title" style={{ fontSize: '18px' }}>Today's {mode} Log</div>
+                  <button className="btn-primary secondary" style={{ fontSize: '12px', padding: '6px 12px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', color: 'white' }} 
+                          onClick={() => printTransactions(filterTxForActive(transactions, mode, activeBranch), activeBranch, nameFromId(branches, activeBranch), mode)}>
+                    Print Report
+                  </button>
+                </div>
+                <div className="log-container" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {filterTxForActive(transactions, mode, activeBranch).length === 0 && <div className="text-muted" style={{ padding: '20px', textAlign: 'center' }}>No transactions recorded today.</div>}
+                  {filterTxForActive(transactions, mode, activeBranch).map((t, i) => {
+                    const isTransfer = t.type === "Transfer";
+                    const isCanceled = t.status === "Canceled";
+                    const isReceived = t.status === "Received";
+                    const isNotReceived = t.status === "NotReceived";
+                    const borderColor = isCanceled
+                      ? 'rgba(244,63,94,0.2)'
+                      : isReceived
+                      ? 'rgba(16,185,129,0.25)'
+                      : isNotReceived
+                      ? 'rgba(251,191,36,0.25)'
+                      : 'rgba(255,255,255,0.05)';
+                    return (
+                      <div key={i} style={{
+                        background: isCanceled ? 'rgba(244,63,94,0.05)' : isReceived ? 'rgba(16,185,129,0.05)' : isNotReceived ? 'rgba(251,191,36,0.05)' : 'rgba(255,255,255,0.03)',
+                        padding: '16px',
+                        borderRadius: '12px',
+                        border: `1px solid ${borderColor}`,
+                        opacity: isCanceled ? 0.6 : 1,
+                        transition: 'all 0.2s ease'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'flex-start', gap: '12px' }}>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                              <span className="font-bold text-white" style={{ fontSize: '15px' }}>{t.product?.brand}</span>
+                              {isCanceled && <span className="badge badge-danger" style={{ fontSize: '10px' }}>CANCELED</span>}
+                              {isReceived && <span className="badge badge-success" style={{ fontSize: '10px' }}>✓ RECEIVED</span>}
+                              {isNotReceived && <span className="badge badge-warning" style={{ fontSize: '10px' }}>⚠ NOT RECEIVED</span>}
+                            </div>
+                            <div className="text-xs text-muted" style={{ lineHeight: '1.6' }}>
+                              <span>{t.quantity} {t.product?.base_unit || 'kg'}</span>
+                              <span style={{ margin: '0 6px', opacity: 0.4 }}>•</span>
+                              <span>{new Date(t.created_at!).toLocaleTimeString()}</span>
+                              {isTransfer && t.from?.name && t.to?.name && (
+                                <span style={{ display: 'block', marginTop: '2px', color: 'var(--primary)' }}>
+                                  {t.from.name} → {t.to.name}
+                                </span>
+                              )}
+                              {t.batch_number && <span style={{ display: 'block', color: 'var(--primary)', marginTop: '2px' }}>Batch: {t.batch_number}</span>}
+                              {isNotReceived && t.status_reason && <span style={{ display: 'block', color: 'var(--accent-amber)', marginTop: '2px' }}>Reason: {t.status_reason}</span>}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px', minWidth: '120px' }}>
+                            <div className="font-bold text-emerald" style={{ fontSize: '16px' }}>PHP {txAmount(t).toFixed(2)}</div>
+                            {!isCanceled && !isReceived && !isNotReceived && (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%' }}>
+                                {isTransfer && (
+                                  <>
+                                    <button
+                                      onClick={() => markReceived(t)}
+                                      style={{
+                                        padding: '6px 12px',
+                                        borderRadius: '8px',
+                                        border: '1px solid rgba(16,185,129,0.4)',
+                                        background: 'rgba(16,185,129,0.1)',
+                                        color: 'var(--primary)',
+                                        fontSize: '12px',
+                                        fontWeight: '700',
+                                        cursor: 'pointer',
+                                        transition: 'all 0.2s'
+                                      }}
+                                    >✓ Received</button>
+                                    <button
+                                      onClick={() => markNotReceived(t)}
+                                      style={{
+                                        padding: '6px 12px',
+                                        borderRadius: '8px',
+                                        border: '1px solid rgba(251,191,36,0.4)',
+                                        background: 'rgba(251,191,36,0.08)',
+                                        color: 'var(--accent-amber)',
+                                        fontSize: '12px',
+                                        fontWeight: '700',
+                                        cursor: 'pointer',
+                                        transition: 'all 0.2s'
+                                      }}
+                                    >✗ Not Received</button>
+                                  </>
+                                )}
+                                <button
+                                  onClick={() => cancelTransaction(t)}
+                                  style={{
+                                    padding: '4px 8px',
+                                    borderRadius: '6px',
+                                    border: 'none',
+                                    background: 'transparent',
+                                    color: 'var(--accent-rose)',
+                                    fontSize: '11px',
+                                    cursor: 'pointer',
+                                    opacity: 0.7
+                                  }}
+                                >Cancel</button>
+                              </div>
+                            )}
+                            {(isCanceled || isReceived || isNotReceived) && (
+                              <div className="text-xs text-muted" style={{ textAlign: 'right' }}>No further actions</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {mainTab === "Inventory" && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+               <div className="glass-panel" style={{ padding: '12px' }}>
+                <div className="panel-header" style={{ marginBottom: '16px', padding: '8px' }}>
+                  <div className="page-title" style={{ fontSize: '18px' }}>Inventory Filters</div>
+                </div>
+                <div style={{ display: 'flex', gap: '16px', padding: '0 8px 8px' }}>
+                  <div style={{ flex: 1 }}>
+                    <input 
+                      type="text" 
+                      placeholder="Search stock..." 
+                      value={search} 
+                      onChange={(e) => setSearch(e.target.value)}
+                      style={{ width: '100%', padding: '10px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', borderRadius: '8px', color: 'white' }}
+                    />
+                  </div>
+                  <div style={{ width: '200px' }}>
+                    <select 
+                      value={category} 
+                      onChange={(e) => setCategory(e.target.value)}
+                      style={{ width: '100%', padding: '10px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', borderRadius: '8px', color: 'white' }}
+                    >
+                      <option value="all">All Categories</option>
+                      {Array.from(new Set(products.map(p => p.category))).map(cat => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="inventory-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(450px, 1fr))', gap: '24px' }}>
+                <BranchCard title={nameFromId(branches, leftBranch)} total={sumTotal(filterItems(leftStock, search, category))} items={filterItems(leftStock, search, category)} />
+                <BranchCard title={nameFromId(branches, rightBranch)} total={sumTotal(filterItems(rightStock, search, category))} items={filterItems(rightStock, search, category)} />
+              </div>
+            </div>
+          )}
+
+          {mainTab === "Analytics" && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+              <div className="glass-panel">
+                <div className="panel-header" style={{ marginBottom: '24px' }}>
+                  <div className="page-title" style={{ fontSize: '18px' }}>Performance Analytics</div>
+                  <div style={{ display: 'flex', gap: '12px' }}>
+                     <Select 
+                      value={range} 
+                      onChange={(v) => setRange(v as any)} 
+                      options={[
+                        {id: 'today', name: 'Today'},
+                        {id: 'week', name: 'This Week'},
+                        {id: 'month', name: 'This Month'},
+                        {id: 'year', name: 'This Year'}
+                      ]} 
+                    />
+                    <button className="btn-primary secondary" style={{ fontSize: '12px', padding: '8px 16px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', color: 'white' }} 
+                            onClick={() => printAnalyticsAudit(range, salesToday, salesYesterday, topToday, hourlySales, branchPerf, topView, topByCategory, topWeekly, topMonthly)}>
+                      Print Analytics
+                    </button>
+                  </div>
+                </div>
+                
+                <div className="stats-row" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '24px' }}>
+                  <div className="glass-panel" style={{ padding: '24px', background: 'rgba(255,255,255,0.02)' }}>
+                    <div className="stat-label mb-4" style={{ letterSpacing: '1px', color: 'var(--primary)' }}>STOCK HEALTH DISTRIBUTION</div>
+                    <StockHeatmap items={[...leftStock, ...rightStock]} />
+                    <div className="text-xs text-muted mt-4" style={{ textAlign: 'center' }}>Green: Healthy (&gt;30) | Yellow: Mid (10-30) | Red: Low (&lt;10)</div>
+                  </div>
+                  
+                  <div className="glass-panel" style={{ padding: '24px', background: 'rgba(255,255,255,0.02)' }}>
+                    <div className="stat-label mb-4" style={{ letterSpacing: '1px', color: 'var(--primary)' }}>SALES PERFORMANCE BY BRANCH</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                      {branchPerf.length === 0 && <div className="text-muted text-sm">No sales data for this period.</div>}
+                      {branchPerf.map((b, i) => (
+                        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '12px', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                          <div>
+                            <span className="text-sm font-bold text-white">{b.name}</span>
+                            <div className="text-xs text-muted">Active Branch</div>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <span className="stat-value text-emerald" style={{ fontSize: '20px' }}>{b.qty}</span>
+                            <div className="text-xs text-muted">units sold</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="glass-panel" style={{ marginTop: '24px', padding: '24px', background: 'rgba(255,255,255,0.02)' }}>
+                   <div className="stat-label mb-4" style={{ letterSpacing: '1px', color: 'var(--primary)' }}>TOP PERFORMING PRODUCTS</div>
+                   <div className="inventory-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '16px' }}>
+                      {topToday.slice(0, 4).map((t, i) => (
+                        <div key={i} className="stat-card" style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '12px' }}>
+                          <div className="text-xs text-muted font-bold mb-1">RANK #{i+1}</div>
+                          <div className="font-bold text-white mb-2">{t.name}</div>
+                          <div className="text-emerald font-bold" style={{ fontSize: '24px' }}>{t.qty} <span className="text-xs font-normal text-muted">sold</span></div>
+                        </div>
+                      ))}
+                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {mainTab === "Low Stock" && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+              <div className="glass-panel">
+                <div className="panel-header" style={{ marginBottom: '24px' }}>
+                  <div className="page-title" style={{ fontSize: '18px' }}>Procurement & Restock Planning</div>
+                  <button className="btn-primary" style={{ padding: '10px 20px' }} onClick={() => printLowStock(lowStockItems)}>
+                    Generate Shopping List
+                  </button>
+                </div>
+                
+                <div className="inventory-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '20px' }}>
+                  {lowStockItems.length === 0 && (
+                    <div className="glass-panel" style={{ gridColumn: '1/-1', padding: '40px', textAlign: 'center', background: 'rgba(52, 211, 153, 0.05)', border: '1px solid rgba(52, 211, 153, 0.2)' }}>
+                      <div className="text-emerald font-bold" style={{ fontSize: '18px' }}>Perfect Stock Levels!</div>
+                      <div className="text-muted text-sm mt-2">No items are currently below the critical threshold of 10 units.</div>
+                    </div>
+                  )}
+                  {lowStockItems.map((r, i) => (
+                    <div key={i} className="product-card" style={{ padding: '20px', position: 'relative', overflow: 'hidden' }}>
+                      <div style={{ position: 'absolute', top: '0', right: '0', background: 'var(--rose)', color: 'white', padding: '4px 12px', fontSize: '10px', fontWeight: '800', borderRadius: '0 0 0 12px' }}>CRITICAL</div>
+                      <div className="text-xs text-muted font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--primary)' }}>{r.branch?.name}</div>
+                      <div className="font-bold text-white mb-1" style={{ fontSize: '16px' }}>{r.product?.brand}</div>
+                      <div className="text-xs text-muted mb-4">{r.product?.category}</div>
+                      
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                        <div>
+                          <div className="text-rose font-bold" style={{ fontSize: '28px', lineHeight: '1' }}>{r.stock_level}</div>
+                          <div className="text-xs text-muted font-bold">UNITS REMAINING</div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div className="text-white font-bold text-sm">PHP {(r.product?.price_per_unit || 0).toFixed(2)}</div>
+                          <div className="text-xs text-muted">Per Unit</div>
+                        </div>
+                      </div>
+                    </div>
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
 
-            <div className="grid">
-              <BranchCard title={nameFromId(branches, leftBranch)} total={leftTotal} items={filterItems(leftStock, search, category)} />
-              <BranchCard title={nameFromId(branches, rightBranch)} total={rightTotal} items={filterItems(rightStock, search, category)} />
-            </div>
-
-            <div className="panel">
-              <div className="panel-header">
-                <div className="panel-title">Filters</div>
-                <div className="panel-sub">Search + Category</div>
-              </div>
-              <div className="panel-body form-row">
-                <Field label="Search">
-                  <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Integra..." />
-                </Field>
-                <Field label="Category">
-                  <select value={category} onChange={(e) => setCategory(e.target.value)}>
-                    <option value="all">All</option>
-                    <option value="Feed">Feed</option>
-                    <option value="Fertilizer">Fertilizer</option>
-                  </select>
-                </Field>
-              </div>
-            </div>
-          </>
-        )}
-
-        {mainTab === "Analytics" && (
-          <>
-            <div className="panel kpi">
-              <div className="kpi-card">
-                <div className="kpi-title">Sales Today (Qty)</div>
-                <div className="kpi-value">{salesToday.toFixed(0)}</div>
-                <div className="bar">
-                  <span style={{ width: pct(salesToday, salesYesterday) }} />
-                </div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-title">Sales Yesterday (Qty)</div>
-                <div className="kpi-value">{salesYesterday.toFixed(0)}</div>
-                <div className="kpi-sub muted">Compare to today</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-title">Top Item Today</div>
-                <div className="kpi-value">{topToday[0]?.name || "-"}</div>
-                <div className="kpi-sub muted">Qty {topToday[0]?.qty || 0}</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-title">Demand Spread</div>
-                <div className="kpi-value">{topToday.length}</div>
-                <div className="kpi-sub muted">items sold today</div>
-              </div>
-            </div>
-
-            <div className="panel">
-              <div className="panel-header">
-                <div className="panel-title">Advanced Analytics</div>
-                <div className="toolbar">
-                  <select value={range} onChange={(e) => setRange(e.target.value as any)}>
-                    <option value="today">Today</option>
-                    <option value="week">This Week</option>
-                    <option value="month">This Month</option>
-                    <option value="year">This Year</option>
-                  </select>
-                  <button className="btn secondary" onClick={() => printAnalyticsAudit(range, salesToday, salesYesterday, topToday, hourlySales, branchPerf, topView, topByCategory, topWeekly, topMonthly)}>
-                    Print Analytics
-                  </button>
-                </div>
-              </div>
-              <div className="panel-body analytics">
-                <div className="analytics-card">
-                  <div className="panel-title">Stock Health Heatmap</div>
-                  <StockHeatmap items={[...leftStock, ...rightStock]} />
-                </div>
-                <div className="analytics-card">
-                  <div className="panel-title">Sales by Hour (Today)</div>
-                  {hourlySales.every((v) => v === 0) ? (
-                    <div className="muted">No sales today</div>
-                  ) : (
-                    <LineChart data={hourlySales} />
-                  )}
-                </div>
-                <div className="analytics-card">
-                  <div className="panel-title">Top 5 Items Today</div>
-                  <div className="log">
-                    {topToday.length === 0 && <div className="muted">No sales today</div>}
-                    {topToday.map((t, i) => (
-                      <div key={i} className="log-item">
-                        {t.name} - {t.qty}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="analytics-card">
-                  <div className="panel-title">Branch Performance ({range})</div>
-                  <div className="log">
-                    {branchPerf.length === 0 && <div className="muted">No sales</div>}
-                    {branchPerf.map((b, i) => (
-                      <div key={i} className="log-item">
-                        {b.name} - {b.qty}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="analytics-card">
-                  <div className="panel-title">Top Items</div>
-                  <div className="segmented">
-                    <button className={topView === "category" ? "active" : ""} onClick={() => setTopView("category")}>
-                      Category Today
-                    </button>
-                    <button className={topView === "week" ? "active" : ""} onClick={() => setTopView("week")}>
-                      This Week
-                    </button>
-                    <button className={topView === "month" ? "active" : ""} onClick={() => setTopView("month")}>
-                      This Month
-                    </button>
-                  </div>
-                  <div className="log">
-                    {topView === "category" && topByCategory.length === 0 && <div className="muted">No sales today</div>}
-                    {topView === "category" &&
-                      topByCategory.map((t, i) => (
-                        <div key={i} className="log-item">
-                          {t.category}: {t.name} - {t.qty}
-                        </div>
-                      ))}
-                    {topView === "week" && topWeekly.length === 0 && <div className="muted">No sales this week</div>}
-                    {topView === "week" &&
-                      topWeekly.slice(0, 5).map((t, i) => (
-                        <div key={i} className="log-item">
-                          {t.name} - {t.qty}
-                        </div>
-                      ))}
-                    {topView === "month" && topMonthly.length === 0 && <div className="muted">No sales this month</div>}
-                    {topView === "month" &&
-                      topMonthly.slice(0, 5).map((t, i) => (
-                        <div key={i} className="log-item">
-                          {t.name} - {t.qty}
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </>
-        )}
-
-        {mainTab === "Low Stock" && (
-          <>
-            <div className="panel">
-              <div className="panel-header">
-                <div className="panel-title">Low Stock Planning</div>
-                <div className="toolbar">
-                  <span className="panel-sub">Items below 10</span>
-                  <button className="btn secondary" onClick={() => printLowStock(lowStockItems)}>
-                    Print Low Stock
-                  </button>
-                </div>
-              </div>
-              <div className="panel-body stock-list">
-                {lowStockItems.length === 0 && <div className="muted">No low stock items</div>}
-                {lowStockItems.map((r, i) => {
-                  const unit = r.product?.base_weight_kg && r.product.base_weight_kg >= 10 ? "bag" : "kilo";
-                  const price = r.product?.price_per_unit || 0;
-                  const total = Number(r.stock_level || 0) * price;
-                  return (
-                    <div key={i} className="stock-row">
-                      <div>
-                        <div className="stock-name">{r.product?.brand || "Product"}</div>
-                        <div className="stock-meta">
-                          {r.branch?.name || "Branch"} - {r.product?.category || "-"} - {unit}
-                        </div>
-                      </div>
-                      <div className="stock-qty low">
-                        {r.stock_level} - PHP {total.toFixed(2)}
-                        <span className="badge low">LOW</span>
-                      </div>
+              <div className="glass-panel" style={{ background: 'rgba(52, 211, 153, 0.03)', border: '1px solid rgba(52, 211, 153, 0.1)' }}>
+                 <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+                    <div style={{ padding: '12px', background: 'rgba(52, 211, 153, 0.1)', borderRadius: '12px' }}>
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                     </div>
-                  );
-                })}
+                    <div>
+                      <div className="font-bold text-white">Procurement Tip</div>
+                      <div className="text-sm text-muted">Consider batching your restock for items in the same category to optimize delivery costs.</div>
+                    </div>
+                 </div>
               </div>
             </div>
-          </>
-        )}
-      </div>
-      </div>
-      </div>
+          )}
+        </div>
+      </main>
+
       {confirmOpen && (
         <div className="modal-overlay" onClick={() => setConfirmOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-title">{confirmTitle}</div>
-            <div className="modal-body">{confirmMessage}</div>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '400px', width: '90%' }}>
+            <div className="modal-title" style={{ fontSize: '20px', marginBottom: '12px' }}>{confirmTitle}</div>
+            <div className="modal-body" style={{ color: 'var(--text-muted)', marginBottom: '20px' }}>{confirmMessage}</div>
             {confirmRequireReason && (
               <textarea
                 className="modal-textarea"
-                placeholder="Reason (required)"
+                placeholder="Please provide a reason..."
                 value={confirmReason}
                 onChange={(e) => setConfirmReason(e.target.value)}
+                style={{ width: '100%', marginBottom: '20px', minHeight: '100px' }}
               />
             )}
-            <div className="modal-actions">
-              <button className="btn secondary" onClick={() => setConfirmOpen(false)}>
-                Close
+            <div className="modal-actions" style={{ display: 'flex', gap: '12px' }}>
+              <button className="btn secondary" style={{ flex: 1, padding: '12px', background: 'rgba(255,255,255,0.05)', color: 'white', border: '1px solid var(--border-light)' }} onClick={() => setConfirmOpen(false)}>
+                Cancel
               </button>
               <button
-                className="btn"
+                className="btn-primary"
+                style={{ flex: 1, padding: '12px' }}
                 onClick={async () => {
                   if (confirmRequireReason && !confirmReason.trim()) return;
                   const action = confirmAction;
@@ -926,17 +895,17 @@ export default function Page() {
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
 function NavItem({ active, onClick, label, icon }: { active: boolean; onClick: () => void; label: string; icon: React.ReactNode }) {
   return (
-    <div className={`nav-item ${active ? "active" : ""}`} onClick={onClick}>
-      <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <div className={`nav-link ${active ? "active" : ""}`} onClick={onClick}>
+      <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '20px', height: '20px' }}>
         {icon}
       </svg>
-      {label}
+      <span>{label}</span>
     </div>
   );
 }
@@ -957,28 +926,43 @@ function StockHeatmap({ items }: { items: InventoryRow[] }) {
 
 function BranchCard({ title, total, items }: { title: string; total: number; items: InventoryRow[] }) {
   return (
-    <div className="panel">
-      <div className="panel-header">
-        <div className="panel-title">{title}</div>
-        <div className="total">Total: PHP {total.toFixed(2)}</div>
+    <div className="glass-panel">
+      <div className="panel-header" style={{ borderBottom: '1px solid var(--border-light)', marginBottom: '16px', paddingBottom: '12px' }}>
+        <div className="page-title" style={{ fontSize: '18px' }}>{title}</div>
+        <div className="text-emerald font-bold">Total: PHP {total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div>
       </div>
-      <div className="panel-body stock-list">
-        {items.length === 0 && <div className="muted">No stock data</div>}
+      <div className="inventory-grid" style={{ gridTemplateColumns: '1fr', gap: '12px' }}>
+        {items.length === 0 && <div className="text-muted text-sm">No stock data available for this branch.</div>}
         {items.map((row, i) => {
-          const unit = row.product.base_weight_kg >= 10 ? "bag" : "kilo";
+          const unit = row.product.base_unit || (row.product.base_weight_kg >= 10 ? "bag" : "kg");
           const price = row.product.price_per_unit || 0;
-          const rowTotal = row.stock_level * price;
+          const isExpiringSoon = row.expiry_date && new Date(row.expiry_date) < new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+          const altValue = row.product.alt_factor ? row.stock_level / row.product.alt_factor : null;
+
           return (
-            <div key={i} className="stock-row">
-              <div>
-                <div className="stock-name">{row.product.brand}</div>
-                <div className="stock-meta">
-                  {row.product.category} - {unit} - PHP {price.toFixed(2)}/{unit}
+            <div key={i} className="product-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                  <div className="font-bold text-white" style={{ fontSize: '15px' }}>
+                    {row.product.brand}
+                    {isExpiringSoon && <span className="badge badge-warning ml-2">EXPIRING SOON</span>}
+                  </div>
+                  <div className="text-muted text-xs" style={{ marginTop: '4px' }}>
+                    {row.product.category} • PHP {price.toFixed(2)}/{unit}
+                    {row.expiry_date && <span className="ml-2 text-rose">Exp: {row.expiry_date}</span>}
+                  </div>
                 </div>
-              </div>
-              <div className={row.stock_level < 10 ? "stock-qty low" : "stock-qty"}>
-                {row.stock_level} - PHP {rowTotal.toFixed(2)}
-                {row.stock_level < 10 && <span className="badge low">LOW</span>}
+                <div style={{ textAlign: 'right' }}>
+                  <div className={`font-bold ${row.stock_level < 10 ? "text-rose" : "text-emerald"}`} style={{ fontSize: '16px' }}>
+                    {row.stock_level} {unit}
+                  </div>
+                  {altValue !== null && (
+                    <div className="text-muted text-xs">
+                      ({altValue.toFixed(1)} {row.product.alt_unit || "Sacks"})
+                    </div>
+                  )}
+                  {row.stock_level < 10 && <span className="badge badge-danger" style={{ marginTop: '4px', display: 'inline-block' }}>LOW STOCK</span>}
+                </div>
               </div>
             </div>
           );
@@ -988,14 +972,7 @@ function BranchCard({ title, total, items }: { title: string; total: number; ite
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="field">
-      {label}
-      {children}
-    </label>
-  );
-}
+// FormField is defined at the top
 
 function Select({
   value,
@@ -1119,10 +1096,17 @@ function getDateRanges() {
 }
 
 function filterTxForActive(list: Transaction[], mode: "Sale" | "Restock" | "Transfer", branchId: string) {
-  if (!branchId) return list;
-  if (mode === "Sale") return list.filter((t) => t.type === "Sale" && t.from_branch === branchId);
-  if (mode === "Restock") return list.filter((t) => t.type === "Restock" && t.to_branch === branchId);
-  return list.filter((t) => t.type === "Transfer" && (t.from_branch === branchId || t.to_branch === branchId));
+  if (!branchId) return [];
+  const today = new Date().toISOString().slice(0, 10);
+  return list.filter((t) => {
+    if (t.type !== mode) return false;
+    const txDate = t.created_at ? new Date(t.created_at).toISOString().slice(0, 10) : "";
+    if (txDate !== today) return false;
+
+    if (mode === "Sale") return t.from_branch === branchId;
+    if (mode === "Restock") return t.to_branch === branchId;
+    return t.from_branch === branchId || t.to_branch === branchId;
+  });
 }
 
 async function printTransactions(list: Transaction[], activeBranchId: string, activeBranchName: string, mode: "Sale" | "Restock" | "Transfer") {
