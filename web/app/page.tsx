@@ -587,12 +587,10 @@ export default function Page() {
                   <FormField label="Unit Mode">
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <button className={`btn-primary ${uomMode === "base" ? "" : "secondary"}`}
-                              style={{ flex: 1, padding: '8px', fontSize: '12px', background: uomMode === 'base' ? 'var(--primary)' : 'rgba(255,255,255,0.05)', color: uomMode === 'base' ? 'white' : 'var(--text-muted)', border: uomMode === 'base' ? 'none' : '1px solid var(--border-light)', borderRadius: '6px' }} 
                               onClick={() => setUomMode("base")}>
                         Base ({activeProduct?.base_unit || "kg"})
                       </button>
                       <button className={`btn-primary ${uomMode === "alt" ? "" : "secondary"}`}
-                              style={{ flex: 1, padding: '8px', fontSize: '12px', background: uomMode === 'alt' ? 'var(--primary)' : 'rgba(255,255,255,0.05)', color: uomMode === 'alt' ? 'white' : 'var(--text-muted)', border: uomMode === 'alt' ? 'none' : '1px solid var(--border-light)', borderRadius: '6px' }}
                               onClick={() => setUomMode("alt")}>
                         {activeProduct?.alt_unit || "Sack"} ({activeProduct?.alt_factor || 50}kg)
                       </button>
@@ -880,7 +878,7 @@ export default function Page() {
                         {id: 'year', name: 'This Year'}
                       ]} 
                     />
-                    <button className="btn-primary secondary" style={{ fontSize: '12px', padding: '8px 16px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', color: 'white' }} 
+                    <button className="btn-primary secondary" style={{ fontSize: '12px', padding: '8px 16px' }} 
                             onClick={() => printAnalyticsAudit(range, salesToday, salesYesterday, topToday, hourlySales, branchPerf, topView, topByCategory, topWeekly, topMonthly)}>
                       Print Analytics
                     </button>

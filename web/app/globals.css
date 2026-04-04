@@ -353,6 +353,19 @@ select:focus {
   transform: none;
 }
 
+.btn-primary.secondary {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--text-muted) !important;
+  border: 1px solid var(--border-light) !important;
+  box-shadow: none !important;
+}
+
+.btn-primary.secondary:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: white !important;
+  transform: none !important;
+}
+
 /* Inventory Cards */
 .product-card {
   background: var(--card-bg);
