@@ -560,7 +560,7 @@ export default function Page() {
                     </div>
                   </FormField>
                   <FormField label="Select Product">
-                    <Select value={productId} onChange={setProductId} options={products.map(p => ({id: p.id, name: p.brand}))} />
+                    <Select value={productId} onChange={setProductId} options={filteredProducts.map(p => ({id: p.id, name: p.brand}))} />
                   </FormField>
                   
                   <FormField label="Unit Mode">

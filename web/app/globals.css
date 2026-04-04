@@ -237,6 +237,11 @@ input:focus {
   box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
 }
 
+option {
+  background: #0f172a; /* Slate 900 for high contrast */
+  color: white;
+}
+
 /* Button UI */
 .btn-primary {
   background: var(--primary);
