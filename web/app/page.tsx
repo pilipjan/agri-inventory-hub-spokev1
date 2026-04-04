@@ -103,6 +103,7 @@ export default function Page() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string>("all");
+  const [notes, setNotes] = useState("");
   const [salesToday, setSalesToday] = useState(0);
   const [salesYesterday, setSalesYesterday] = useState(0);
   const [topToday, setTopToday] = useState<{ name: string; qty: number }[]>([]);
@@ -300,9 +301,11 @@ export default function Page() {
         to_branch: mode === "Sale" ? null : mode === "Restock" ? activeBranch : toBranch,
         product_id: productId,
         quantity: qty,
-        status: "Posted"
+        status: "Posted",
+        status_reason: notes.trim() || null
       };
       await request("/transactions", "", "POST", payload);
+      setNotes("");
       await refreshStocks();
       await refreshTransactions();
       await refreshSalesSummary(range);
@@ -356,45 +359,71 @@ export default function Page() {
   return (
     <>
       <div className="app">
-      <div className="topbar">
-        <div className="brand">
-          <span className="brand-dot" />
-          Agri Inventory
-        </div>
-        <span className="chip">Hub & Spoke</span>
-        {status && <span className="chip">{status}</span>}
-        {toast && <span className="toast">{toast}</span>}
-        <div className="spacer" />
-        <div className="toolbar">
-          <span className="chip primary">{todayStr}</span>
-          {lowStockCount > 0 && <span className="chip danger">Low stock: {lowStockCount}</span>}
-        </div>
-      </div>
-
-      <div className="content">
-        <div className="panel header">
-          <div className="panel-header">
-            <div className="tabs">
-              {(["Inventory", "Transactions", "Analytics", "Low Stock"] as const).map((t) => (
-                <button key={t} className={`tab ${mainTab === t ? "active" : ""}`} onClick={() => setMainTab(t)}>
-                  {t}
-                </button>
-              ))}
-            </div>
-            <span className="panel-sub">Auto-refresh 5s</span>
+      <nav className="sidebar">
+        <div className="sidebar-header">
+          <div className="brand">
+            <span className="brand-dot" />
+            Agri Inventory
           </div>
-          <div className="panel-body">
+        </div>
+        <div className="sidebar-content">
+          <NavItem
+            active={mainTab === "Inventory"}
+            onClick={() => setMainTab("Inventory")}
+            label="Inventory"
+            icon={<path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />}
+          />
+          <NavItem
+            active={mainTab === "Transactions"}
+            onClick={() => setMainTab("Transactions")}
+            label="Transactions"
+            icon={<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />}
+          />
+          <NavItem
+            active={mainTab === "Analytics"}
+            onClick={() => setMainTab("Analytics")}
+            label="Analytics"
+            icon={<path d="M18 20V10M12 20V4M6 20v-6" />}
+          />
+          <NavItem
+            active={mainTab === "Low Stock"}
+            onClick={() => setMainTab("Low Stock")}
+            label="Low Stock"
+            icon={<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />}
+          />
+        </div>
+      </nav>
+
+      <div className="main-container">
+        <div className="topbar">
+          <div className="chip">Hub & Spoke</div>
+          {status && <span className="chip">{status}</span>}
+          {toast && <span className="toast">{toast}</span>}
+          <div className="spacer" />
+          <div className="toolbar">
+            <span className="chip primary">{todayStr}</span>
+            {lowStockCount > 0 && <span className="chip danger">Low stock: {lowStockCount}</span>}
+          </div>
+        </div>
+
+        <div className="content">
+          <div className="panel header">
+            <div className="panel-header">
+              <div className="panel-title">{mainTab} Overview</div>
+              <span className="panel-sub">Auto-refresh 5s</span>
+            </div>
             {mainTab === "Transactions" && (
-              <div className="tabs sub-tabs">
-                {(["Sale", "Restock", "Transfer"] as const).map((t) => (
-                  <button key={t} className={`tab ${mode === t ? "active" : ""}`} onClick={() => setMode(t)}>
-                    {t}
-                  </button>
-                ))}
+              <div className="panel-body">
+                <div className="tabs sub-tabs">
+                  {(["Sale", "Restock", "Transfer"] as const).map((t) => (
+                    <button key={t} className={`tab ${mode === t ? "active" : ""}`} onClick={() => setMode(t)}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
-        </div>
 
         {mainTab === "Transactions" && (
           <>
@@ -449,6 +478,9 @@ export default function Page() {
               </Field>
               <Field label="Qty">
                 <input type="number" min={0} value={qty} onChange={(e) => setQty(Number(e.target.value))} />
+              </Field>
+              <Field label="Notes (Optional)">
+                <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. For North Field" />
               </Field>
               <button className="btn" onClick={submit} disabled={isSubmitting}>
                 {mode}
@@ -739,6 +771,10 @@ export default function Page() {
               </div>
               <div className="panel-body analytics">
                 <div className="analytics-card">
+                  <div className="panel-title">Stock Health Heatmap</div>
+                  <StockHeatmap items={[...leftStock, ...rightStock]} />
+                </div>
+                <div className="analytics-card">
                   <div className="panel-title">Sales by Hour (Today)</div>
                   {hourlySales.every((v) => v === 0) ? (
                     <div className="muted">No sales today</div>
@@ -849,6 +885,7 @@ export default function Page() {
         )}
       </div>
       </div>
+      </div>
       {confirmOpen && (
         <div className="modal-overlay" onClick={() => setConfirmOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -890,6 +927,31 @@ export default function Page() {
         </div>
       )}
     </>
+  );
+}
+
+function NavItem({ active, onClick, label, icon }: { active: boolean; onClick: () => void; label: string; icon: React.ReactNode }) {
+  return (
+    <div className={`nav-item ${active ? "active" : ""}`} onClick={onClick}>
+      <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {icon}
+      </svg>
+      {label}
+    </div>
+  );
+}
+
+function StockHeatmap({ items }: { items: InventoryRow[] }) {
+  return (
+    <div className="heatmap">
+      {items.map((it, i) => {
+        const level = it.stock_level;
+        let color = "high";
+        if (level < 10) color = "low";
+        else if (level < 30) color = "mid";
+        return <div key={i} className={`heat-cell ${color}`} title={`${it.product.brand}: ${level}`} />;
+      })}
+    </div>
   );
 }
 
