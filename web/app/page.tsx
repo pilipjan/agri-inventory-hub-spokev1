@@ -1412,6 +1412,8 @@ async function printInventoryAudit(branchId: string, startDate: string, endDate:
   const lastStartIso = dayStartISO(shiftMonth(startDate, -1));
   const lastEndIso = dayAfterISO(shiftMonth(endDate, -1));
   const productFilter = productIds.length > 0 ? `&product_id=in.(${productIds.join(",")})` : "";
+  // The snapshot month is the first day of the audit start month
+  const snapshotMonth = startDate.slice(0, 7) + "-01";
 
   const tx: AuditTx[] = await request(
     "/transactions",
@@ -1426,25 +1428,30 @@ async function printInventoryAudit(branchId: string, startDate: string, endDate:
     `select=stock_level,product:products(id,brand,category,base_weight_kg,price_per_unit)&branch_id=eq.${branchId}${productFilter}`
   );
 
-  const audit = buildAuditRows(tx, lastTx, inv, branchId)
+  // Fetch last month's snapshot for opening stock
+  let snapshots: SnapshotRow[] = [];
+  try {
+    snapshots = await request(
+      "/inventory_snapshots",
+      `select=stock_level,snapshot_month,branch_id,product:products(id,brand,price_per_unit)&branch_id=eq.${branchId}&snapshot_month=eq.${snapshotMonth}`
+    );
+  } catch { /* snapshot table may be empty */ }
+
+  const audit = buildAuditRows(tx, lastTx, inv, branchId, snapshots)
     .sort((a, b) => b.saleQty - a.saleQty)
-    .slice(0, Math.max(1, limit || 1));
+    .slice(0, Math.max(1, limit || 9999));
 
   const win = window.open("", "_blank");
   if (!win) return;
+
   const rows = audit.length
-    ? audit
-        .map(
-          (r) =>
-            `<tr><td>${r.product}</td><td>${r.saleQty.toFixed(2)}</td><td>PHP ${r.saleValue.toFixed(2)}</td><td>${r.restockQty.toFixed(
-              2
-            )}</td><td>${r.transferIn.toFixed(2)}</td><td>${r.transferOut.toFixed(2)}</td><td>${r.net.toFixed(
-              2
-            )}</td><td>${r.currentStock.toFixed(2)}</td><td>${r.lastMonthSale.toFixed(2)}</td><td>${r.price.toFixed(
-              2
-            )}</td><td>${r.currentValue.toFixed(2)}</td></tr>`
-        )
-        .join("")
+    ? audit.map((r) => {
+        const tallies = Math.abs((r.openingStock + r.net) - r.currentStock) < 0.01;
+        const rowStyle = tallies ? '' : 'background:#fff3cd';
+        const discrepancy = (r.openingStock + r.net) - r.currentStock;
+        const discStr = Math.abs(discrepancy) < 0.01 ? '<span style="color:green">✓ OK</span>' : `<span style="color:red">${discrepancy > 0 ? '+' : ''}${discrepancy.toFixed(2)}</span>`;
+        return `<tr style="${rowStyle}"><td>${r.product}</td><td>${r.openingStock.toFixed(2)}</td><td>${r.saleQty.toFixed(2)}</td><td>${r.restockQty.toFixed(2)}</td><td>${r.transferIn.toFixed(2)}</td><td>${r.transferOut.toFixed(2)}</td><td>${r.net.toFixed(2)}</td><td>${r.currentStock.toFixed(2)}</td><td>${discStr}</td><td>${r.price.toFixed(2)}</td><td>PHP ${r.currentValue.toFixed(2)}</td></tr>`;
+      }).join("")
     : "<tr><td colspan='11'>No data</td></tr>";
 
   win.document.write(`
@@ -1453,30 +1460,45 @@ async function printInventoryAudit(branchId: string, startDate: string, endDate:
         <title>Inventory Audit</title>
         <style>
           body{font-family:Arial, sans-serif; padding:20px;}
-          h1{font-size:18px;}
-          table{width:100%;border-collapse:collapse;margin-top:8px;}
-          th,td{border:1px solid #ddd;padding:6px;font-size:12px;text-align:left;}
-          th{background:#f5f5f5;}
-          .totals{margin-top:6px;font-size:12px}
+          h1{font-size:20px; margin-bottom:4px;}
+          .meta{font-size:12px; color:#555; margin-bottom:2px;}
+          .legend{margin-top:8px; font-size:11px; color:#666; padding:8px; background:#f9f9f9; border:1px solid #ddd; border-radius:4px;}
+          table{width:100%;border-collapse:collapse;margin-top:12px;}
+          th,td{border:1px solid #ddd;padding:7px;font-size:12px;text-align:left;}
+          th{background:#e8f5e9; font-weight:700;}
+          .grand{margin-top:10px; font-weight:bold; font-size:13px;}
+          @media print { .no-print { display:none; } }
         </style>
       </head>
       <body>
-        <h1>Inventory Audit</h1>
-        <div class="totals">Branch: ${branchId}</div>
-        <div class="totals">Items: ${productIds.length ? productIds.length : "All"}</div>
-        <div class="totals">Range: ${startDate} to ${endDate}</div>
-        <div class="totals">Top N: ${Math.max(1, limit || 1)}</div>
-        <div class="totals">Net = Restock + Transfer In - Sale - Transfer Out (negative means stock decreased)</div>
-        <div class="totals">Sales Value uses Sale Qty only (transfers not included)</div>
+        <h1>📋 Inventory Audit Report</h1>
+        <div class="meta">Branch ID: ${branchId}</div>
+        <div class="meta">Audit Period: ${startDate} → ${endDate}</div>
+        <div class="meta">Opening Stock Reference: ${snapshotMonth} Snapshot</div>
+        <div class="meta">Generated: ${new Date().toLocaleString()}</div>
+        <div class="legend">
+          <strong>Formula Check:</strong> Opening Stock + Net Change = Current Stock (✓ OK = tallied | highlighted row = discrepancy)<br/>
+          Net Change = Restock + Transfer In − Sales − Transfer Out
+        </div>
         <table>
           <thead>
             <tr>
-              <th>Product</th><th>Sale Qty</th><th>Sales Value</th><th>Restock Qty</th><th>Transfer In</th><th>Transfer Out</th>
-              <th>Net</th><th>Current Stock</th><th>Last Month Sale</th><th>Price</th><th>Current Value</th>
+              <th>Product</th>
+              <th>Opening Stock</th>
+              <th>Sales (−)</th>
+              <th>Restock (+)</th>
+              <th>Transfer In (+)</th>
+              <th>Transfer Out (−)</th>
+              <th>Net Change</th>
+              <th>Current Stock</th>
+              <th>Tally Check</th>
+              <th>Unit Price</th>
+              <th>Stock Value</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>
+        <div class="grand">Total Current Stock Value: PHP ${audit.reduce((s, r) => s + r.currentValue, 0).toFixed(2)}</div>
       </body>
     </html>
   `);
@@ -1485,7 +1507,7 @@ async function printInventoryAudit(branchId: string, startDate: string, endDate:
   win.print();
 }
 
-function buildAuditRows(tx: AuditTx[], lastTx: AuditTx[], inv: InventoryRow[], branchId: string) {
+function buildAuditRows(tx: AuditTx[], lastTx: AuditTx[], inv: InventoryRow[], branchId: string, snapshots: SnapshotRow[] = []) {
   const map = new Map<
     string,
     { product: string; price: number; saleQty: number; restockQty: number; transferIn: number; transferOut: number; lastMonthSale: number }
@@ -1542,11 +1564,19 @@ function buildAuditRows(tx: AuditTx[], lastTx: AuditTx[], inv: InventoryRow[], b
     }
   });
 
+  // Build snapshot map: product_id -> opening stock level
+  const snapshotMap = new Map<string, number>();
+  snapshots.forEach((s) => {
+    if (s.product?.id) snapshotMap.set(s.product.id, Number(s.stock_level || 0));
+  });
+
   return Array.from(map.entries()).map(([id, v]) => {
     const currentStock = stockMap.get(id) || 0;
     const net = v.restockQty + v.transferIn - v.saleQty - v.transferOut;
     const currentValue = currentStock * v.price;
     const saleValue = v.saleQty * v.price;
+    // Use snapshot if available, else calculate backwards
+    const openingStock = snapshotMap.has(id) ? snapshotMap.get(id)! : currentStock - net;
     return {
       product: v.product,
       price: v.price,
@@ -1556,6 +1586,7 @@ function buildAuditRows(tx: AuditTx[], lastTx: AuditTx[], inv: InventoryRow[], b
       transferIn: v.transferIn,
       transferOut: v.transferOut,
       net,
+      openingStock,
       currentStock,
       lastMonthSale: v.lastMonthSale,
       currentValue
