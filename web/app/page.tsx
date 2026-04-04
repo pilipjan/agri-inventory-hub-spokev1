@@ -76,62 +76,84 @@ async function request(path: string, query = "", method: string = "GET", body?: 
 
 
 // Layout Components
-function Sidebar({ currentTab, setTab, lowStockCount, todayStr }: { 
+function Sidebar({ currentTab, setTab, lowStockCount, todayStr, isExpanded }: { 
   currentTab: string; 
   setTab: (t: any) => void; 
   lowStockCount: number;
   todayStr: string;
+  isExpanded: boolean;
 }) {
   return (
-    <aside className="sidebar">
+    <div className={`sidebar ${isExpanded ? "expanded" : "collapsed"}`}>
       <div className="sidebar-header">
-        <div className="brand" style={{ fontSize: '20px', fontWeight: '800', color: 'white', letterSpacing: '-0.5px' }}>
-          AGRI<span style={{ color: 'var(--primary)' }}>HUB</span>
+        <div className="brand" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ width: '32px', height: '32px', background: 'var(--primary)', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', color: 'white' }}>A</div>
+          {isExpanded && <div>
+            <div style={{ fontSize: '18px', fontWeight: '800', lineHeight: '1' }}>AGRIHUB</div>
+            <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>ERP SYSTEM v1.0</div>
+          </div>}
         </div>
-        <div className="text-muted text-xs font-bold" style={{ marginTop: '4px', letterSpacing: '1px' }}>ERP SYSTEM v1.0</div>
       </div>
-      <div className="sidebar-content">
+      
+      <div className="sidebar-nav">
         <NavItem
           active={currentTab === "Inventory"}
           onClick={() => setTab("Inventory")}
           label="Inventory"
-          icon={<path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />}
+          isExpanded={isExpanded}
+          icon={<><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></>}
         />
         <NavItem
           active={currentTab === "Transactions"}
           onClick={() => setTab("Transactions")}
           label="Transactions"
-          icon={<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />}
+          isExpanded={isExpanded}
+          icon={<><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></>}
         />
         <NavItem
           active={currentTab === "Audit"}
           onClick={() => setTab("Audit")}
           label="Audit"
+          isExpanded={isExpanded}
           icon={<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></>}
         />
         <NavItem
           active={currentTab === "Analytics"}
           onClick={() => setTab("Analytics")}
           label="Analytics"
-          icon={<path d="M18 20V10M12 20V4M6 20v-6" />}
+          isExpanded={isExpanded}
+          icon={<><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></>}
         />
         <NavItem
           active={currentTab === "Low Stock"}
           onClick={() => setTab("Low Stock")}
           label="Low Stock"
-          icon={<path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />}
+          isExpanded={isExpanded}
+          icon={<><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></>}
         />
       </div>
-      <div className="sidebar-footer" style={{ padding: '24px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-        <div className="glass-panel" style={{ padding: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
-          <div className="text-xs text-muted font-bold mb-1">SYSTEM STATUS</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div className="pulse-dot" style={{ width: '8px', height: '8px', background: 'var(--primary)', borderRadius: '50%' }}></div>
-            <span className="text-xs text-white">Live Monitoring</span>
-          </div>
+
+      <div style={{ marginTop: 'auto', padding: isExpanded ? '16px' : '8px' }}>
+        <div className="glass-panel" style={{ padding: isExpanded ? '16px' : '8px', textAlign: 'center', borderRadius: '16px' }}>
+          <div className="pulse-dot" style={{ width: '8px', height: '8px', background: 'var(--primary)', borderRadius: '50%', margin: '0 auto 8px' }}></div>
+          {isExpanded && <>
+            <div style={{ fontSize: '11px', fontWeight: '700', letterSpacing: '1px' }}>SYSTEM STATUS</div>
+            <div style={{ fontSize: '10px', color: 'var(--primary)', marginTop: '4px' }}>• Live Monitoring</div>
+          </>}
         </div>
       </div>
-    </aside>
+    </div>
+  );
+}
+
+function NavItem({ active, onClick, label, icon, isExpanded }: { active: boolean; onClick: () => void; label: string; icon: React.ReactNode; isExpanded: boolean }) {
+  return (
+    <div className={`nav-link ${active ? "active" : ""}`} onClick={onClick} title={!isExpanded ? label : ""}>
+      <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '20px', height: '20px' }}>
+        {icon}
+      </svg>
+      {isExpanded && <span>{label}</span>}
+    </div>
   );
 }
 
@@ -158,6 +180,7 @@ export default function Page() {
   const [rightStock, setRightStock] = useState<InventoryRow[]>([]);
   const [mode, setMode] = useState<"Sale" | "Restock" | "Transfer">("Sale");
   const [mainTab, setMainTab] = useState<"Inventory" | "Transactions" | "Analytics" | "Low Stock" | "Audit">("Inventory");
+  const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [qty, setQty] = useState<number>(1);
   const [productId, setProductId] = useState<string>("");
   const [productSearch, setProductSearch] = useState<string>("");
@@ -483,11 +506,21 @@ export default function Page() {
         setTab={setMainTab} 
         lowStockCount={lowStockCount} 
         todayStr={todayStr}
+        isExpanded={isSidebarExpanded}
       />
 
       <main className="main-content">
-        <header className="top-bar">
-          <div className="page-title">{mainTab}</div>
+        <div className="top-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <button 
+              className="btn-icon" 
+              onClick={() => setIsSidebarExpanded(!isSidebarExpanded)}
+              style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', borderRadius: '8px', padding: '8px', cursor: 'pointer', color: 'white' }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+            </button>
+            <div className="page-title">{mainTab}</div>
+          </div>
           <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
             {status && (
               <span className="badge badge-success" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -498,7 +531,7 @@ export default function Page() {
             {toast && <div className="glass-panel" style={{ padding: '8px 16px', fontSize: '12px', border: '1px solid var(--primary)', color: 'white' }}>{toast}</div>}
             <div className="text-muted text-sm font-medium">{todayStr}</div>
           </div>
-        </header>
+        </div>
 
         <div className="dashboard-grid">
           {mainTab === "Transactions" && (
@@ -506,22 +539,10 @@ export default function Page() {
               <div className="glass-panel">
                 <div className="panel-header" style={{ marginBottom: '20px' }}>
                   <div className="page-title" style={{ fontSize: '18px' }}>Create Transaction</div>
-                  <div className="tabs">
-                    {(["Sale", "Restock", "Transfer"] as const).map((t) => (
-                      <button key={t} className={`btn-primary ${mode === t ? "" : "secondary"}`} 
-                              style={{ 
-                                padding: '8px 16px', 
-                                background: mode === t ? 'var(--primary)' : 'transparent', 
-                                border: mode === t ? 'none' : '1px solid var(--border-light)', 
-                                color: mode === t ? 'white' : 'var(--text-muted)',
-                                borderRadius: '8px',
-                                cursor: 'pointer',
-                                transition: 'all 0.2s ease'
-                              }}
-                              onClick={() => setMode(t)}>
-                        {t}
-                      </button>
-                    ))}
+                  <div style={{ display: 'flex', gap: '12px', marginBottom: '24px' }}>
+                    <button className={`btn-primary ${mode === 'Sale' ? '' : 'secondary'}`} onClick={() => setMode('Sale')}>Sale</button>
+                    <button className={`btn-primary ${mode === 'Restock' ? '' : 'secondary'}`} onClick={() => setMode('Restock')}>Restock</button>
+                    <button className={`btn-primary ${mode === 'Transfer' ? '' : 'secondary'}`} onClick={() => setMode('Transfer')}>Transfer</button>
                   </div>
                 </div>
                 
@@ -1071,16 +1092,7 @@ function Scanner({ onResult }: { onResult: (res: string) => void }) {
   return <div id="reader" style={{ width: '100%', minHeight: '300px', background: '#000' }}></div>;
 }
 
-function NavItem({ active, onClick, label, icon }: { active: boolean; onClick: () => void; label: string; icon: React.ReactNode }) {
-  return (
-    <div className={`nav-link ${active ? "active" : ""}`} onClick={onClick}>
-      <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '20px', height: '20px' }}>
-        {icon}
-      </svg>
-      <span>{label}</span>
-    </div>
-  );
-}
+
 
 function StockHeatmap({ items }: { items: InventoryRow[] }) {
   return (
