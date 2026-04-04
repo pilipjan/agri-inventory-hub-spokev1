@@ -602,8 +602,29 @@ export default function Page() {
               <div className="glass-panel">
                 <div className="panel-header" style={{ marginBottom: '16px' }}>
                   <div className="page-title" style={{ fontSize: '18px' }}>Today's {mode} Log</div>
-                  <button className="btn-primary secondary" style={{ fontSize: '12px', padding: '6px 12px', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border-light)', color: 'white' }} 
-                          onClick={() => printTransactions(filterTxForActive(transactions, mode, activeBranch), activeBranch, nameFromId(branches, activeBranch), mode)}>
+                  <button
+                    style={{
+                      fontSize: '13px',
+                      padding: '8px 18px',
+                      background: 'var(--primary)',
+                      border: 'none',
+                      borderRadius: '10px',
+                      color: 'white',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      boxShadow: '0 4px 14px rgba(16,185,129,0.35)',
+                      transition: 'all 0.2s ease'
+                    }}
+                    onMouseOver={e => (e.currentTarget.style.background = 'var(--primary-hover)')}
+                    onMouseOut={e => (e.currentTarget.style.background = 'var(--primary)')}
+                    onClick={() => printTransactions(filterTxForActive(transactions, mode, activeBranch), activeBranch, nameFromId(branches, activeBranch), mode)}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
+                    </svg>
                     Print Report
                   </button>
                 </div>
