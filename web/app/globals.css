@@ -58,6 +58,11 @@ a{color:inherit;text-decoration:none}
   border-color:rgba(239,68,68,.5);
   color:#fecaca;
 }
+.chip.primary{
+  border-color:rgba(34,197,94,.4);
+  color:#d8f6df;
+  background:rgba(34,197,94,.05);
+}
 
 .content{
   display:flex;

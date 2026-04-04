@@ -11,6 +11,8 @@ type Transaction = {
   quantity: number;
   created_at: string;
   status?: string | null;
+  status_reason?: string | null;
+  status_at?: string | null;
   from_branch?: string | null;
   to_branch?: string | null;
   from?: { name: string } | null;
@@ -147,6 +149,11 @@ export default function Page() {
     load().catch((e) => setStatus(e.message));
   }, []);
 
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    return d.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  }, []);
+
   useEffect(() => {
     if (!leftBranch || !rightBranch) return;
     refreshStocks();
@@ -183,9 +190,10 @@ export default function Page() {
   }
 
   async function refreshTransactions() {
+    const { startToday } = getDateRanges();
     const tx: Transaction[] = await request(
       "/transactions",
-      "select=id,type,quantity,created_at,status,from_branch,to_branch,from:branches!transactions_from_branch_fkey(name),to:branches!transactions_to_branch_fkey(name),product:products(id,brand,category,price_per_unit,base_weight_kg)&order=created_at.desc&limit=10"
+      `select=id,type,quantity,created_at,status,from_branch,to_branch,from:branches!transactions_from_branch_fkey(name),to:branches!transactions_to_branch_fkey(name),product:products(id,brand,category,price_per_unit,base_weight_kg)&created_at=gte.${startToday}&order=created_at.desc`
     );
     setTransactions(tx);
   }
@@ -358,6 +366,7 @@ export default function Page() {
         {toast && <span className="toast">{toast}</span>}
         <div className="spacer" />
         <div className="toolbar">
+          <span className="chip primary">{todayStr}</span>
           {lowStockCount > 0 && <span className="chip danger">Low stock: {lowStockCount}</span>}
         </div>
       </div>
