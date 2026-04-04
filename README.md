@@ -1,262 +1,86 @@
-# Agri Inventory Hub & Spoke
+# 🌾 Agri Inventory Hub & Spoke
 
-Modern hub‑and‑spoke agricultural inventory system for a main branch and multiple sub‑branches.  
-Built with **Supabase (Postgres)** + **Next.js** + optional **Godot** client.
+[![Next.js](https://img.shields.io/badge/Next.js-14-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
+[![Supabase](https://img.shields.io/badge/Supabase-Database-green?style=for-the-badge&logo=supabase)](https://supabase.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
+[![Oracle Cloud](https://img.shields.io/badge/Oracle_Cloud-VPS-red?style=for-the-badge&logo=oracle)](https://www.oracle.com/cloud/)
+[![Cloudflare](https://img.shields.io/badge/Cloudflare-Tunnels-orange?style=for-the-badge&logo=cloudflare)](https://www.cloudflare.com/)
 
----
-
-## Features
-
-- Hub & Spoke branch model
-- Inventory by branch + product
-- Sales / Restock / Transfer transactions
-- Unit pricing + totals
-- Low‑stock planning
-- Inventory audit printing (date range, branch, multi‑item)
-- Analytics dashboard + printable audit
-- Monthly inventory snapshots (optional)
-- Canceled / Not Received transaction flow with reasons
+A modern, high-performance agricultural inventory management system designed for **Hub-and-Spoke** operations. This system allows a central hub to manage real-time inventory, sales, and transfers across multiple sub-branches.
 
 ---
 
-## Repo Structure
-
-- `web/` — Next.js dashboard
-- `supabase/` — SQL schema + policies
-- `godot/` — Godot client (optional)
+## 🔗 Live Demo
+**Production URL:** [https://agri-inventory.philipjohnn8nautomation.online](https://agri-inventory.philipjohnn8nautomation.online)
 
 ---
 
-## Quick Start (Web)
+## 🔥 Key Features
 
-### 1) Install dependencies
-
-```
-cd web
-npm install
-```
-
-### 2) Create `.env.local`
-
-Copy the example and fill in your keys:
-
-```
-cp .env.example .env.local
-```
-
-Then edit `web/.env.local`:
-
-```
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_PUBLIC_KEY
-```
-
-### 3) Run dev server
-
-```
-npm run dev
-```
-
-Open: `http://localhost:3000`
+- **Hub & Spoke Model**: Centrally manage inventory for a main warehouse and multiple retail/distribution branches.
+- **Real-Time Synchronization**: Instant stock level updates across all locations using Postgres triggers.
+- **Transaction Tracking**: Comprehensive logging for Sales, Restocks, and Transfers with a dedicated revert flow for "Canceled" or "Not Received" status.
+- **Audit & Compliance**: Printable inventory audits (by date range/branch) and low-stock reorder planning.
+- **Monthly Snapshots**: Historical data tracking for inventory levels at the end of each month for long-term analytics.
 
 ---
 
-## Supabase Setup
+## 🏗️ Technical Architecture
 
-### 1) Schema
+### **Backend: Supabase (PostgreSQL)**
+- **Relational Logic**: Clean foreign key relationships between Branches, Products, and Transactions.
+- **Business Logic on Edge**: Used **PL/pgSQL Triggers** to handle complex inventory math (e.g., automatically decreasing Hub stock when a Transfer is initiated to a Spoke branch).
+- **Security**: Implemented **Row Level Security (RLS)** to ensure data integrity and multi-tenant safety.
 
-Run the schema in `supabase/schema.sql` (SQL Editor → New Query).
+### **Frontend: Next.js**
+- **App Router**: Optimized for performance and SEO.
+- **Tailwind CSS**: Responsive and modern UI designed for high-paced agricultural environments.
+- **Dynamic Dashboards**: Real-time analytics view for branch performance and stock levels.
 
-### 2) RLS policies (dev mode)
+---
 
-```
-alter table public.transactions enable row level security;
+## ☁️ Infrastructure & DevOps
 
-drop policy if exists transactions_read_public on public.transactions;
-create policy transactions_read_public
-on public.transactions for select to anon using (true);
+This project is hosted on a high-availability **Oracle Cloud VPS** with the following specs:
+- **Compute**: 4 OCPUs (ARM)
+- **Memory**: 24 GB RAM
+- **Networking**: Secured via **Cloudflare Tunnels**, allowing the server to remain completely closed to public ports while maintaining a secure SSL/TLS connection to the Cloudflare edge.
 
-drop policy if exists transactions_update_public on public.transactions;
-create policy transactions_update_public
-on public.transactions for update to anon using (true) with check (true);
-```
+---
 
-### 3) Auto‑apply inventory on transactions
+## 📂 Repository Structure
 
-```
-create or replace function public.apply_transaction_inventory()
-returns trigger
-language plpgsql
-as $$
-declare
-  current_qty numeric;
-begin
-  if new.type = 'Sale' then
-    select stock_level into current_qty
-    from public.inventory
-    where branch_id = new.from_branch and product_id = new.product_id;
-
-    if current_qty is null then current_qty := 0; end if;
-    if current_qty - new.quantity < 0 then
-      raise exception 'Insufficient stock for sale';
-    end if;
-
-    insert into public.inventory (branch_id, product_id, stock_level)
-    values (new.from_branch, new.product_id, -new.quantity)
-    on conflict (branch_id, product_id)
-    do update set stock_level = public.inventory.stock_level + excluded.stock_level;
-
-  elsif new.type = 'Restock' then
-    insert into public.inventory (branch_id, product_id, stock_level)
-    values (new.to_branch, new.product_id, new.quantity)
-    on conflict (branch_id, product_id)
-    do update set stock_level = public.inventory.stock_level + excluded.stock_level;
-
-  elsif new.type = 'Transfer' then
-    select stock_level into current_qty
-    from public.inventory
-    where branch_id = new.from_branch and product_id = new.product_id;
-
-    if current_qty is null then current_qty := 0; end if;
-    if current_qty - new.quantity < 0 then
-      raise exception 'Insufficient stock for transfer';
-    end if;
-
-    update public.inventory
-    set stock_level = stock_level - new.quantity
-    where branch_id = new.from_branch and product_id = new.product_id;
-
-    insert into public.inventory (branch_id, product_id, stock_level)
-    values (new.to_branch, new.product_id, new.quantity)
-    on conflict (branch_id, product_id)
-    do update set stock_level = public.inventory.stock_level + excluded.stock_level;
-  end if;
-
-  return new;
-end;
-$$;
-
-drop trigger if exists apply_transaction_inventory on public.transactions;
-
-create trigger apply_transaction_inventory
-before insert on public.transactions
-for each row
-execute function public.apply_transaction_inventory();
-```
-
-### 4) Cancel / Not Received reversal
-
-```
-alter table public.transactions
-add column if not exists status text default 'Posted',
-add column if not exists status_reason text,
-add column if not exists status_at timestamptz;
-
-create or replace function public.reverse_on_status()
-returns trigger
-language plpgsql
-as $$
-begin
-  if old.status is distinct from new.status then
-    if new.status = 'Canceled' then
-      if new.type = 'Sale' then
-        update public.inventory set stock_level = stock_level + new.quantity
-        where branch_id = new.from_branch and product_id = new.product_id;
-      elsif new.type = 'Restock' then
-        update public.inventory set stock_level = stock_level - new.quantity
-        where branch_id = new.to_branch and product_id = new.product_id;
-      elsif new.type = 'Transfer' then
-        update public.inventory set stock_level = stock_level + new.quantity
-        where branch_id = new.from_branch and product_id = new.product_id;
-
-        update public.inventory set stock_level = stock_level - new.quantity
-        where branch_id = new.to_branch and product_id = new.product_id;
-      end if;
-    end if;
-
-    if new.status = 'NotReceived' then
-      update public.inventory set stock_level = stock_level + new.quantity
-      where branch_id = new.from_branch and product_id = new.product_id;
-
-      update public.inventory set stock_level = stock_level - new.quantity
-      where branch_id = new.to_branch and product_id = new.product_id;
-    end if;
-  end if;
-  return new;
-end;
-$$;
-
-drop trigger if exists reverse_on_status on public.transactions;
-
-create trigger reverse_on_status
-before update on public.transactions
-for each row
-execute function public.reverse_on_status();
-```
-
-### 5) Inventory snapshots (monthly)
-
-```
-create table if not exists public.inventory_snapshots (
-  id uuid primary key default gen_random_uuid(),
-  branch_id uuid not null references public.branches(id) on delete cascade,
-  product_id uuid not null references public.products(id) on delete cascade,
-  stock_level numeric not null,
-  snapshot_month date not null,
-  snapshot_at timestamptz not null default now(),
-  unique (branch_id, product_id, snapshot_month)
-);
-
-create or replace function public.take_inventory_snapshot(p_month date)
-returns void
-language plpgsql
-as $$
-begin
-  insert into public.inventory_snapshots (branch_id, product_id, stock_level, snapshot_month)
-  select branch_id, product_id, stock_level, date_trunc('month', p_month)::date
-  from public.inventory
-  on conflict (branch_id, product_id, snapshot_month)
-  do update set stock_level = excluded.stock_level, snapshot_at = now();
-end;
-$$;
-
--- Run for current and previous month:
-select public.take_inventory_snapshot(now());
-select public.take_inventory_snapshot((date_trunc('month', now()) - interval '1 month')::date);
+```text
+├── web/              # Next.js Dashboard & Frontend
+├── supabase/         # Database Migrations & Seed Data
+├── godot/            # Optional high-fidelity cross-platform client
+└── SUPABASE_SETUP.md # Detailed SQL Schema & Trigger documentation
 ```
 
 ---
 
-## Usage Notes
+## 🚀 Quick Start (Local Development)
 
-- **Transactions tab** controls Sales / Restock / Transfer.
-- **Active Branch** limits posted transactions.
-- **Cancel** and **Not Received** require a reason and are tracked with status.
-- **Inventory Audit** prints sales, restock, transfer in/out + remaining stock.
-- **Low Stock** tab prints reorder list.
+1. **Clone the Repo**
+   ```bash
+   git clone https://github.com/pilipjan/agri-inventory-hub-spokev1.git
+   cd agri-inventory-hub-spokev1
+   ```
 
----
+2. **Web Setup**
+   ```bash
+   cd web
+   npm install
+   cp .env.example .env.local
+   # Add your NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY
+   npm run dev
+   ```
 
-## Showcase Caption (Facebook / Demo Post)
-
-**Short Caption**
-> Built a Hub‑and‑Spoke Agri Inventory System! 🌾  
-> Real‑time stock per branch, sales/restock/transfer tracking, low‑stock planning, and printable audits.  
-> Powered by Supabase + Next.js (and optional Godot client).  
-> Ask me if you want a demo or copy of the project!
-
-**Long Caption**
-> 🚜 Agri Inventory Hub & Spoke — a full system for managing multiple branches.  
-> ✅ Real‑time inventory per branch  
-> ✅ Sales / Restock / Transfer tracking  
-> ✅ Cancel + Not Received flow with reasons  
-> ✅ Low‑stock planning + printable audits  
-> ✅ Analytics + monthly snapshots  
-> Built with Supabase (Postgres) + Next.js, with optional Godot client.  
-> If you want a demo, collaboration, or a version customized for your store, message me.
+3. **Database Setup**
+   Refer to [SUPABASE_SETUP.md](./SUPABASE_SETUP.md) for the SQL schema and required triggers.
 
 ---
 
-## License
+## 📄 License
 
-Private / All rights reserved (update as needed).
+This project is private and all rights are reserved by the author.
