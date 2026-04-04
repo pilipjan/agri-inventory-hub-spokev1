@@ -600,7 +600,7 @@ export default function Page() {
               </div>
 
               <div className="glass-panel">
-                <div className="panel-header" style={{ marginBottom: '16px' }}>
+                <div className="panel-header" style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div className="page-title" style={{ fontSize: '18px' }}>Today's {mode} Log</div>
                   <button
                     style={{
